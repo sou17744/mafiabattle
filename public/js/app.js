@@ -484,7 +484,7 @@ function renderPanel() {
     abstain.textContent = 'Воздержаться';
     abstain.addEventListener('click', () => {
       engine.castLynchVote(h.seat, null);
-      engine.castChairProxyVotesHuman();
+      castChairProxyVotesHuman();
       render();
     });
     const ok = document.createElement('button');
@@ -494,7 +494,7 @@ function renderPanel() {
       const res = engine.castLynchVote(h.seat, selectedTarget);
       if (!res.ok) alert(res.error);
       else {
-        engine.castChairProxyVotesHuman();
+        castChairProxyVotesHuman();
         render();
       }
     });
