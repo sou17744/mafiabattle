@@ -700,6 +700,17 @@ export class GameEngine {
     this.addLog(`День ${this.dayNumber}: выдвижение в обоих городах.`);
   }
 
+  canNominateTarget(nominatorSeat, targetSeat) {
+    if (targetSeat == null) return true;
+    const p = this.playerBySeat(nominatorSeat);
+    const t = this.playerBySeat(targetSeat);
+    if (!p?.alive || !t?.alive) return false;
+    if (t.city === p.city) return false;
+    if (this.isDonImmune(targetSeat)) return false;
+    if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[t.city]) return false;
+    return true;
+  }
+
   nominate(seat, targetSeat) {
     if (this.phase !== PHASE.DAY_NOMINATE) return { ok: false, error: 'Не фаза выдвижения' };
     const p = this.playerBySeat(seat);
@@ -711,14 +722,17 @@ export class GameEngine {
       return { ok: true };
     }
     const t = this.playerBySeat(targetSeat);
-    if (!t?.alive || t.city === city) {
+    if (t?.city === city) {
       return { ok: false, error: 'Кандидат только из команды соперника' };
     }
-    if (this.isDonImmune(targetSeat)) {
-      return { ok: false, error: 'Дона нельзя выдвигать, пока живы мафии его команды' };
-    }
-    if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[t.city]) {
-      return { ok: false, error: 'В день 1 Дона выдвигать нельзя' };
+    if (!this.canNominateTarget(seat, targetSeat)) {
+      if (this.isDonImmune(targetSeat)) {
+        return { ok: false, error: 'Дона нельзя выдвигать, пока живы мафии его команды' };
+      }
+      if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[t.city]) {
+        return { ok: false, error: 'В день 1 Дона выдвигать нельзя' };
+      }
+      return { ok: false, error: 'Недопустимая цель' };
     }
     this.nominations[city][seat] = targetSeat;
     return { ok: true };
@@ -756,6 +770,10 @@ export class GameEngine {
     const city = p.city;
     if (this.lynchVotes[city][seat] != null) return { ok: false, error: 'Уже проголосовали' };
     if (targetSeat != null) {
+      const target = this.playerBySeat(targetSeat);
+      if (target?.city === city) {
+        return { ok: false, error: 'Голос только за кандидата команды соперника' };
+      }
       const nominees = this._nomineeSet(city);
       if (!nominees.has(targetSeat) && nominees.size > 0) {
         return { ok: false, error: 'Только за кандидатов' };

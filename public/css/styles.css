@@ -345,6 +345,24 @@ button.selected {
   outline: 2px solid var(--accent);
 }
 
+.seat-card.pick-valid:not(:disabled) {
+  box-shadow: 0 0 0 2px rgba(77, 171, 247, 0.45);
+}
+
+.seat-card.pick-invalid,
+.seat-card.pick-invalid:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+  box-shadow: none;
+}
+
+.seat-card.pick-invalid .seat-meta {
+  color: var(--red);
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
 .versus-screen .vs,
 .vs-pill {
   color: #ff6b6b;

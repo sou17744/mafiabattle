@@ -562,9 +562,78 @@ function avatarGlyph(city, role, hideRole) {
   return '🥋';
 }
 
+/** Когда человек выбирает цель на сетке иконок: enemy | ally | any | lynch. */
+function humanTargetPickMode() {
+  const h = human();
+  if (!h?.alive) return null;
+  if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) return 'enemy';
+  if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive()) return 'lynch';
+  if (engine.phase !== PHASE.NIGHT) return null;
+  if (!engine.isCurrentNightActor(h.seat) || !engine.canActNight(h.seat)) return null;
+  const turn = engine.currentNightTurn();
+  if (!turn) return null;
+  if (turn.action === 'mafia_unanimous') {
+    if (h.role === ROLE.MAFIA && h.city === turn.city) return 'enemy';
+    return null;
+  }
+  if (turn.seat !== h.seat) return null;
+  if (turn.action === 'doctor') return 'ally';
+  if (turn.action === 'sheriff') return 'enemy';
+  if (turn.action === 'prostitute') return 'any';
+  return null;
+}
+
+function isValidPickTarget(seat) {
+  const h = human();
+  if (!h?.alive) return false;
+  const t = engine.playerBySeat(seat);
+  if (!t?.alive) return false;
+  const mode = humanTargetPickMode();
+  if (!mode) return false;
+  if (mode === 'enemy') {
+    return t.city !== h.city && validEnemyPickTargets().some((p) => p.seat === seat);
+  }
+  if (mode === 'ally') {
+    return t.city === h.city && validTargetsForHuman().some((p) => p.seat === seat);
+  }
+  if (mode === 'any') {
+    return seat !== h.seat && validTargetsForHuman().some((p) => p.seat === seat);
+  }
+  if (mode === 'lynch') {
+    return engine._nomineeSet(h.city).has(seat);
+  }
+  return false;
+}
+
+function validEnemyPickTargets() {
+  const h = human();
+  if (!h) return [];
+  if (engine.phase === PHASE.DAY_NOMINATE) {
+    const enemyCity = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
+    return engine.livingInCity(enemyCity).filter((p) => engine.canNominateTarget(h.seat, p.seat));
+  }
+  return validTargetsForHuman();
+}
+
+function pickInvalidReason(seat) {
+  const h = human();
+  const mode = humanTargetPickMode();
+  const t = engine.playerBySeat(seat);
+  if (!mode || !h || !t) return '';
+  if (!t.alive) return 'Игрок выбыл';
+  if (mode === 'enemy' && t.city === h.city) return 'Своя команда — нельзя';
+  if (mode === 'ally' && t.city !== h.city) return 'Только союзники своего клана';
+  if (mode === 'any' && seat === h.seat) return 'Себя выбрать нельзя';
+  if (mode === 'lynch' && !engine._nomineeSet(h.city).has(seat)) {
+    return t.city === h.city ? 'Своя команда — нельзя' : 'Не в списке кандидатов';
+  }
+  return 'Недопустимая цель';
+}
+
 function renderCityGrid(city, container) {
   container.innerHTML = '';
   const team = TEAM[city];
+  const pickMode = humanTargetPickMode();
   for (const p of engine.playersInCity(city)) {
     const card = document.createElement('button');
     card.type = 'button';
@@ -579,40 +648,62 @@ function renderCityGrid(city, container) {
     const badge = roleBadgeText(p);
     const hideRole = p.alive && p.role !== ROLE.DON && p.city !== humanCity();
     const avatar = avatarGlyph(city, p.role, hideRole);
+    let meta = p.alive ? 'в игре' : 'выбыл';
+    if (pickMode && p.alive) {
+      if (isValidPickTarget(p.seat)) {
+        card.classList.add('pick-valid');
+      } else {
+        card.classList.add('pick-invalid');
+        card.disabled = true;
+        const reason = pickInvalidReason(p.seat);
+        if (reason) meta = reason;
+      }
+    }
+
     card.innerHTML = `
       <div class="icon-avatar" aria-hidden="true">${avatar}</div>
       ${badge ? `<span class="role-badge role-${p.role}">${badge}</span>` : '<span class="role-badge role-unknown">Соперник</span>'}
       <span class="seat-num">#${p.seat % PLAYERS_PER_CITY + 1}</span>
       <span class="seat-name">${p.name}${p.role === ROLE.DON ? ' ★' : ''}</span>
       <span class="seat-clan">${TEAM[city].short}</span>
-      <span class="seat-meta">${p.alive ? 'в игре' : 'выбыл'}</span>
+      <span class="seat-meta">${escapeHtml(meta)}</span>
     `;
 
     card.addEventListener('click', () => {
+      const h = human();
+      if (!h) return;
+      if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) {
+        if (!isValidPickTarget(p.seat)) return;
+        const res = engine.nominate(h.seat, p.seat);
+        if (!res.ok) alert(res.error);
+        else render();
+        return;
+      }
+      if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive()) {
+        if (!isValidPickTarget(p.seat)) return;
+        const res = engine.castLynchVote(h.seat, p.seat);
+        if (!res.ok) alert(res.error);
+        else render();
+        return;
+      }
       if (canPickTarget(p.seat)) {
         selectedTarget = p.seat;
         render();
       }
     });
     if (selectedTarget === p.seat) card.classList.add('selected');
+    if (pickInvalidReason(p.seat) && pickMode && p.alive && !isValidPickTarget(p.seat)) {
+      card.title = pickInvalidReason(p.seat);
+    }
     container.appendChild(card);
   }
 }
 
 function canPickTarget(seat) {
-  const h = human();
-  if (!h?.alive) return false;
-  if (engine.phase !== PHASE.NIGHT) return false;
-  if (!engine.isCurrentNightActor(h.seat)) return false;
-  const turn = engine.currentNightTurn();
-  if (turn?.action === 'mafia_unanimous') {
-    const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return (
-      engine.playerBySeat(seat)?.city === other &&
-      validTargetsForHuman().some((p) => p.seat === seat)
-    );
-  }
-  return validTargetsForHuman().some((p) => p.seat === seat);
+  const mode = humanTargetPickMode();
+  if (!mode) return false;
+  if (engine.phase === PHASE.NIGHT) return isValidPickTarget(seat);
+  return false;
 }
 
 function renderLog() {
@@ -778,11 +869,7 @@ function renderPanel() {
     const wrap = document.createElement('div');
     wrap.className = 'target-grid';
     const enemyCity = city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    const pool = engine.livingInCity(enemyCity).filter(
-      (p) =>
-        !engine.isDonImmune(p.seat) &&
-        (engine.dayNumber !== 1 || p.seat !== engine.donSeatByCity[enemyCity]),
-    );
+    const pool = engine.livingInCity(enemyCity).filter((p) => engine.canNominateTarget(h.seat, p.seat));
     for (const p of pool) {
       const btn = document.createElement('button');
       btn.textContent = p.name;

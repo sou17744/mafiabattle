@@ -86,4 +86,4 @@
 
 ## Код
 
-`public/js/game-engine.js`: `_startNightQueue`, `_appendRestOfNightQueue`, `submitProstitute`, `submitMafiaVote`, `_finishMafiaUnanimousPhase`, `submitDoctor`, `canDoctorHealTarget`, `submitSheriff`, `resolveNight`, `nominate`, `isDonImmune`, и др.
+`public/js/game-engine.js`: `_startNightQueue`, `_appendRestOfNightQueue`, `submitProstitute`, `submitMafiaVote`, `_finishMafiaUnanimousPhase`, `submitDoctor`, `canDoctorHealTarget`, `submitSheriff`, `resolveNight`, `nominate`, `canNominateTarget`, `castLynchVote`, `isDonImmune`, и др. Сетка: `pick-valid` / `pick-invalid` в `public/js/app.js`.
