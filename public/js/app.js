@@ -10,17 +10,19 @@ import {
   PHASE_LABELS,
   PHASE_DURATIONS,
   NIGHT_TURN_SECONDS,
+  MAFIA_VOTE_SECONDS,
   SIDE,
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=19';
-import { GameEngine } from './game-engine.js?v=19';
+} from './constants.js?v=20';
+import { GameEngine } from './game-engine.js?v=20';
 import {
   runBotForCurrentNightTurn,
+  runMafiaUnanimousBots,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=19';
+} from './bots.js?v=20';
 
 const engine = new GameEngine();
 
@@ -114,7 +116,10 @@ function onPhaseTimeout() {
 function onNightTurnTimeout() {
   const turn = engine.currentNightTurn();
   if (!turn || engine.phase !== PHASE.NIGHT) return;
-  if (!engine.nightTurnSubmitted.has(turn.seat)) {
+  if (turn.action === 'mafia_unanimous') {
+    runMafiaUnanimousBots(engine);
+    engine.skipCurrentNightTurn();
+  } else if (turn.seat != null && !engine.nightTurnSubmitted.has(turn.seat)) {
     const actor = engine.playerBySeat(turn.seat);
     if (actor && !actor.isHuman) runBotForCurrentNightTurn(engine);
     if (engine.canActNight(turn.seat)) engine.skipCurrentNightTurn();
@@ -228,7 +233,10 @@ function render() {
   renderNightPrompt();
   renderTimers();
 
-  if (engine.phase === PHASE.NIGHT) maybeRunNightBot();
+  if (engine.phase === PHASE.NIGHT) {
+    engine.maybeAutoSkipBlockedNightTurn();
+    maybeRunNightBot();
+  }
   if (engine.phase === PHASE.DAY_NOMINATE) runAllBotNominations(engine);
   if (engine.phase === PHASE.DAY_VOTE) {
     if (engine.lynchVotesComplete(CITY.NORTH) && engine.lynchVotesComplete(CITY.SOUTH)) {
@@ -247,8 +255,18 @@ function render() {
 function maybeRunNightBot() {
   const turn = engine.currentNightTurn();
   if (!turn) return;
-  const key = `${engine.nightTurnIndex}:${turn.seat}`;
+  const key = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
   if (key === botNightHandledKey) return;
+  if (turn.action === 'mafia_unanimous') {
+    botNightHandledKey = key;
+    setTimeout(() => {
+      if (engine.phase !== PHASE.NIGHT) return;
+      if (engine.currentNightTurn()?.action !== 'mafia_unanimous') return;
+      runMafiaUnanimousBots(engine);
+      render();
+    }, 350);
+    return;
+  }
   const actor = engine.playerBySeat(turn.seat);
   if (actor?.isHuman) return;
   botNightHandledKey = key;
@@ -262,6 +280,19 @@ function maybeRunNightBot() {
 }
 
 function nightPromptCopy(turn) {
+  if (turn.action === 'mafia_unanimous') {
+    return {
+      who: `Мафия · ${TEAM[turn.city].label}`,
+      task: `Три мафиози: единогласный клик по одной цели чужого клана за ${MAFIA_VOTE_SECONDS} с, иначе холостой.`,
+    };
+  }
+  if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') {
+    const actor = engine.playerBySeat(turn.seat);
+    return {
+      who: actor?.name ?? '',
+      task: 'Вы гость путаны — ночной ход пропущен.',
+    };
+  }
   const actor = engine.playerBySeat(turn.seat);
   if (!actor) return { who: '', task: '' };
   const team = TEAM[actor.city].label;
@@ -280,11 +311,6 @@ function nightPromptCopy(turn) {
       return {
         who: `Шериф · ${team}`,
         task: `Клик по одной иконке чужой команды — ответ: мафия или нет (одна проверка за ночь). ${NIGHT_TURN_SECONDS} с на ход.`,
-      };
-    case 'mafia':
-      return {
-        who: `${actor.role === ROLE.DON ? 'Дон' : 'Мафия'} · ${team}`,
-        task: `Выберите цель в команде противника для выстрела. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     default:
       return { who: team, task: '' };
@@ -305,9 +331,10 @@ function renderNightPrompt() {
     if (el.nightPromptTimer) el.nightPromptTimer.textContent = '—';
     return;
   }
-  const actor = engine.playerBySeat(turn.seat);
   const { who, task } = nightPromptCopy(turn);
-  el.nightPromptWho.textContent = `Сейчас ход: ${who} — ${actor?.name ?? '?'}`;
+  const actor = engine.playerBySeat(turn.seat);
+  const whoLine = turn.action === 'mafia_unanimous' ? who : `Сейчас ход: ${who} — ${actor?.name ?? '?'}`;
+  el.nightPromptWho.textContent = whoLine;
   el.nightPromptTask.textContent = task;
 }
 
@@ -322,15 +349,19 @@ function renderTimers() {
     const turn = engine.currentNightTurn();
     if (turn) {
       const actor = engine.playerBySeat(turn.seat);
-      el.nightTurn.textContent = `${actor?.name}: ${nightPromptCopy(turn).who}`;
-      const turnKey = `${engine.nightTurnIndex}:${turn.seat}`;
+      el.nightTurn.textContent =
+        turn.action === 'mafia_unanimous'
+          ? nightPromptCopy(turn).who
+          : `${actor?.name ?? TEAM[turn.city]?.short}: ${nightPromptCopy(turn).who}`;
+      const turnKey = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
       if (turnKey !== lastNightTurnKey) {
         lastNightTurnKey = turnKey;
         phaseEndsAt = 0;
         botNightHandledKey = '';
       }
+      const nightSec = turn.action === 'mafia_unanimous' ? MAFIA_VOTE_SECONDS : NIGHT_TURN_SECONDS;
       if (!phaseEndsAt || phaseEndsAt < Date.now()) {
-        startCountdown(Date.now() + NIGHT_TURN_SECONDS * 1000, onNightTurnTimeout);
+        startCountdown(Date.now() + nightSec * 1000, onNightTurnTimeout);
       }
     } else {
       renderNightPrompt();
@@ -426,6 +457,14 @@ function canPickTarget(seat) {
   if (!h?.alive) return false;
   if (engine.phase !== PHASE.NIGHT) return false;
   if (!engine.isCurrentNightActor(h.seat)) return false;
+  const turn = engine.currentNightTurn();
+  if (turn?.action === 'mafia_unanimous') {
+    const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
+  return (
+    engine.playerBySeat(seat)?.city === other &&
+    validTargetsForHuman().some((p) => p.seat === seat)
+  );
+  }
   return validTargetsForHuman().some((p) => p.seat === seat);
 }
 
@@ -501,14 +540,16 @@ function renderGameOver() {
 function validTargetsForHuman() {
   const h = human();
   const turn = engine.currentNightTurn();
-  if (!h || !turn || turn.seat !== h.seat) return [];
+  if (!h || !turn) return [];
+  if (turn.action === 'mafia_unanimous') {
+    if (h.role !== ROLE.MAFIA || h.city !== turn.city || !engine.canActNight(h.seat)) return [];
+    const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
+    return engine.livingInCity(other).filter((p) => engine.canMafiaShootTarget(h.seat, p.seat));
+  }
+  if (turn.seat !== h.seat) return [];
 
   if (turn.action === 'prostitute') {
     return engine.livingPlayers().filter((p) => p.seat !== h.seat);
-  }
-  if (turn.action === 'mafia') {
-    const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return engine.livingInCity(other).filter((p) => engine.canMafiaShootTarget(h.seat, p.seat));
   }
   if (turn.action === 'doctor') {
     return engine.livingInCity(h.city).filter((p) => engine.canDoctorHealTarget(h.seat, p.seat));
@@ -531,18 +572,26 @@ function renderPanel() {
       el.panel.innerHTML = '<p>Подсчёт ночи…</p>';
       return;
     }
+    if (engine.isProstituteGuestTonight(h.seat) && (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked')) {
+      el.panel.innerHTML = '<p><strong>Вы гость путаны.</strong> Ночной ход пропущен до рассвета.</p>';
+      return;
+    }
     if (!engine.isCurrentNightActor(h.seat)) {
-      const actor = engine.playerBySeat(turn.seat);
-      el.panel.innerHTML = `<p>Сейчас ходит ${actor?.name} (${CITY_LABELS[actor?.city]}). Ждите своего хода или таймер.</p>`;
+      if (turn.action === 'mafia_unanimous') {
+        el.panel.innerHTML = `<p>Голос мафии (${CITY_LABELS[turn.city]}): единогласная цель за ${MAFIA_VOTE_SECONDS} с.</p>`;
+      } else {
+        const actor = engine.playerBySeat(turn.seat);
+        el.panel.innerHTML = `<p>Сейчас ходит ${actor?.name} (${CITY_LABELS[actor?.city]}). Ждите своего хода или таймер.</p>`;
+      }
       return;
     }
     const hint = {
-      prostitute: 'Клик по любому живому. Обычный визит — роль цели; чужая путана — роль её гостя этой ночи.',
-      mafia: 'Клик по клану противника — выстрел.',
+      prostitute: 'Клик по любому живому. Спасение гостя от выстрела ценой жизни; блок роли; окно у чужой путаны.',
+      mafia_unanimous: `Мафия: все три должны выбрать одну иконку соперника за ${MAFIA_VOTE_SECONDS} с.`,
       doctor: 'Клик по союзнику своего клана — лечение от выстрела (с учётом лимитов).',
       sheriff: 'Клик по одной иконке соперника — личный ответ: мафия / не мафия.',
     }[turn.action];
-    el.panel.innerHTML = `<p>${hint}</p>`;
+    el.panel.innerHTML = `<p>${hint ?? 'Ночной ход.'}</p>`;
     if (selectedTarget != null) {
       const t = engine.playerBySeat(selectedTarget);
       const ok = document.createElement('button');
@@ -552,7 +601,7 @@ function renderPanel() {
       ok.addEventListener('click', () => {
         let res;
         if (turn.action === 'prostitute') res = engine.submitProstitute(h.seat, selectedTarget);
-        else if (turn.action === 'mafia') res = engine.submitMafiaVote(h.seat, selectedTarget);
+        else if (turn.action === 'mafia_unanimous') res = engine.submitMafiaVote(h.seat, selectedTarget);
         else if (turn.action === 'doctor') res = engine.submitDoctor(h.seat, selectedTarget);
         else if (turn.action === 'sheriff') res = engine.submitSheriff(h.seat, selectedTarget);
         if (res && !res.ok) alert(res.error);

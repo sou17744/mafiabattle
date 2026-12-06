@@ -1,4 +1,4 @@
-import { ROLE, CITY } from './constants.js?v=19';
+import { ROLE, CITY } from './constants.js?v=20';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -8,34 +8,48 @@ function oppositeCity(city) {
   return city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
 }
 
+export function runMafiaUnanimousBots(engine) {
+  const turn = engine.currentNightTurn();
+  if (!turn || turn.action !== 'mafia_unanimous') return;
+  const city = turn.city;
+  const voters = engine.livingMafiaVoters(city).filter((m) => !m.isHuman);
+  if (!voters.length) return;
+  const targets = engine
+    .livingInCity(oppositeCity(city))
+    .filter((t) => engine.canMafiaShootTarget(voters[0].seat, t.seat));
+  const pick = targets.length ? pickRandom(targets).seat : null;
+  if (pick == null) return;
+  for (const m of voters) {
+    if (engine.night.mafiaVotes[m.seat] == null) engine.submitMafiaVote(m.seat, pick);
+  }
+}
+
 export function botNightTurn(engine, turn) {
   if (!turn) return;
   const seat = turn.seat;
   const p = engine.playerBySeat(seat);
-  if (!p?.alive || p.isHuman || !engine.canActNight(seat)) return;
+  if (!p?.alive || p.isHuman) return;
 
   switch (turn.action) {
     case 'prostitute': {
+      if (!engine.canActNight(seat)) return;
       const targets = engine.livingPlayers().filter((t) => t.seat !== seat);
       if (targets.length) engine.submitProstitute(seat, pickRandom(targets).seat);
       else engine.skipCurrentNightTurn();
       break;
     }
-    case 'mafia': {
-      const targets = engine
-        .livingInCity(oppositeCity(p.city))
-        .filter((t) => engine.canMafiaShootTarget(seat, t.seat));
-      if (targets.length) engine.submitMafiaVote(seat, pickRandom(targets).seat);
-      else engine.skipCurrentNightTurn();
+    case 'mafia_unanimous':
+      runMafiaUnanimousBots(engine);
       break;
-    }
     case 'doctor': {
+      if (!engine.canActNight(seat)) return;
       const pool = engine.livingInCity(p.city).filter((t) => engine.canDoctorHealTarget(seat, t.seat));
       if (pool.length) engine.submitDoctor(seat, pickRandom(pool).seat);
       else engine.skipCurrentNightTurn();
       break;
     }
     case 'sheriff': {
+      if (!engine.canActNight(seat)) return;
       const targets = engine
         .livingInCity(oppositeCity(p.city))
         .filter((t) => engine.canSheriffCheckTarget(seat, t.seat));
@@ -44,7 +58,7 @@ export function botNightTurn(engine, turn) {
       break;
     }
     default:
-      engine.skipCurrentNightTurn();
+      break;
   }
 }
 
