@@ -27,11 +27,17 @@ export function botNightTurn(engine, turn) {
       else engine.skipCurrentNightTurn();
       break;
     }
-    case 'doctor_sheriff': {
+    case 'doctor': {
       const targets = engine.livingInCity(p.city);
       const canSelf = !engine.lastDoctorSelfNight[seat];
       const pool = canSelf ? targets : targets.filter((t) => t.seat !== seat);
-      if (pool.length) engine.submitDoctorSheriff(seat, pickRandom(pool).seat);
+      if (pool.length) engine.submitDoctor(seat, pickRandom(pool).seat);
+      else engine.skipCurrentNightTurn();
+      break;
+    }
+    case 'sheriff': {
+      const targets = engine.livingInCity(p.city).filter((t) => t.seat !== seat);
+      if (targets.length) engine.submitSheriff(seat, pickRandom(targets).seat);
       else engine.skipCurrentNightTurn();
       break;
     }
@@ -68,7 +74,7 @@ export function botNominate(engine, seat) {
   const targets = engine.livingInCity(city).filter((t) => t.seat !== seat);
   let pool = targets;
   if (engine.dayNumber === 1) {
-    pool = targets.filter((t) => t.seat !== engine.godfatherSeatByCity[city]);
+    pool = targets.filter((t) => t.seat !== engine.donSeatByCity[city]);
   }
   if (Math.random() < 0.15) {
     engine.nominate(seat, null);

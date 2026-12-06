@@ -25,10 +25,11 @@ export const CITY_LABELS = {
 };
 
 export const ROLE = {
-  GODFATHER: 'godfather',
+  DON: 'don',
   MAFIA: 'mafia',
   PROSTITUTE: 'prostitute',
-  DOCTOR_SHERIFF: 'doctor_sheriff',
+  DOCTOR: 'doctor',
+  SHERIFF: 'sheriff',
   CIVILIAN: 'civilian',
 };
 
@@ -38,33 +39,34 @@ export const SIDE = {
 };
 
 export const roleSide = (role) =>
-  role === ROLE.GODFATHER || role === ROLE.MAFIA ? SIDE.BLACK : SIDE.RED;
+  role === ROLE.DON || role === ROLE.MAFIA ? SIDE.BLACK : SIDE.RED;
 
 export const ROLE_LABELS = {
-  [ROLE.GODFATHER]: 'Крёстный отец',
+  [ROLE.DON]: 'Дон',
   [ROLE.MAFIA]: 'Мафия',
   [ROLE.PROSTITUTE]: 'Путана',
-  [ROLE.DOCTOR_SHERIFF]: 'Доктор-шериф',
+  [ROLE.DOCTOR]: 'Доктор',
+  [ROLE.SHERIFF]: 'Шериф',
   [ROLE.CIVILIAN]: 'Мирный',
 };
 
 /** Короткая подпись на иконке игрока. */
 export const ROLE_BADGE = {
-  [ROLE.GODFATHER]: 'Крёстный',
+  [ROLE.DON]: 'Дон',
   [ROLE.MAFIA]: 'Мафия',
   [ROLE.PROSTITUTE]: 'Путана',
-  [ROLE.DOCTOR_SHERIFF]: 'Док/Шериф',
+  [ROLE.DOCTOR]: 'Доктор',
+  [ROLE.SHERIFF]: 'Шериф',
   [ROLE.CIVILIAN]: 'Мирный',
 };
 
 export const ROLE_HELP = {
-  [ROLE.GODFATHER]:
-    'Чёрные. Имя видно всем. Решающий голос выстрела в чужой клан. Блок крёстного отменяет выстрел команды.',
+  [ROLE.DON]:
+    'Чёрные. Имя видно всем. Решающий голос выстрела в чужой клан. Блок Дона отменяет выстрел команды.',
   [ROLE.MAFIA]: 'Чёрные. Выстрел в клан противника. Знаете своих.',
-  [ROLE.PROSTITUTE]:
-    'Красные. Первыми просыпаетесь. Блок в своём клане (не себя).',
-  [ROLE.DOCTOR_SHERIFF]:
-    'Красные. Один ход: лечите и проверяете цвет игрока своего клана (одна цель). Себя не две ночи подряд.',
+  [ROLE.PROSTITUTE]: 'Красные. Первыми просыпаетесь. Блок в своём клане (не себя).',
+  [ROLE.DOCTOR]: 'Красные. Лечение в своём клане. Себя — не две ночи подряд.',
+  [ROLE.SHERIFF]: 'Красные. Проверка цвета в своём клане. Блок — без ответа.',
   [ROLE.CIVILIAN]: 'Красные. Ночью спите.',
 };
 
@@ -103,8 +105,8 @@ export const PHASE_DURATIONS = {
   [PHASE.DAY_RESULT]: 10,
 };
 
-export const PLAYERS_PER_CITY = 10;
-export const TOTAL_PLAYERS = 20;
+export const PLAYERS_PER_CITY = 9;
+export const TOTAL_PLAYERS = 18;
 
 export const TOKEN_START = 3;
 export const TOKEN_MORNING_BONUS = 1;

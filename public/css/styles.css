@@ -360,15 +360,6 @@ button.selected {
   color: #ff6b6b;
 }
 
-.icons-grid {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-@media (min-width: 700px) {
-  .icons-grid {
-    grid-template-columns: repeat(5, 1fr);
-  }
-}
 
 .player-icon {
   display: flex;
@@ -397,9 +388,19 @@ button.selected {
   text-align: center;
 }
 
-.role-badge.role-godfather {
+.role-badge.role-don {
   background: #ffd43b;
   color: #1a1a1a;
+}
+
+.role-badge.role-doctor {
+  background: #2f9e44;
+  color: #fff;
+}
+
+.role-badge.role-sheriff {
+  background: #1c7ed6;
+  color: #fff;
 }
 
 .role-badge.role-mafia {
@@ -410,11 +411,6 @@ button.selected {
 
 .role-badge.role-prostitute {
   background: #ae3ec9;
-  color: #fff;
-}
-
-.role-badge.role-doctor_sheriff {
-  background: #2f9e44;
   color: #fff;
 }
 
@@ -431,6 +427,10 @@ button.selected {
   color: #ffc9a8;
 }
 
-.player-icon.godfather .icon-avatar {
+.player-icon.don-icon .icon-avatar {
   filter: drop-shadow(0 0 6px gold);
+}
+
+.icons-grid {
+  grid-template-columns: repeat(3, 1fr);
 }
