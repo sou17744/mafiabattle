@@ -244,3 +244,66 @@ button.selected {
 .tokens-line {
   font-weight: 600;
 }
+
+.lobby-cities {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin: 1rem 0;
+}
+
+.city-heading.north {
+  color: #74c0fc;
+}
+
+.city-heading.south {
+  color: #ffa94d;
+}
+
+.night-turn {
+  color: var(--accent);
+  font-size: 0.95rem;
+}
+
+.layout.dual-cities {
+  grid-template-columns: 1fr 1fr minmax(260px, 320px);
+}
+
+@media (max-width: 1100px) {
+  .layout.dual-cities {
+    grid-template-columns: 1fr;
+  }
+  .lobby-cities {
+    grid-template-columns: 1fr;
+  }
+}
+
+.city-block {
+  min-width: 0;
+}
+
+.seat-card.city-north {
+  border-left: 3px solid #74c0fc;
+}
+
+.seat-card.city-south {
+  border-left: 3px solid #ffa94d;
+}
+
+.seat-card.night-active {
+  box-shadow: 0 0 0 2px var(--don);
+}
+
+.seats-grid .seat-card {
+  text-align: left;
+  width: 100%;
+  cursor: default;
+}
+
+.seats-grid button.seat-card {
+  cursor: pointer;
+}
+
+.seat-card.selected {
+  outline: 2px solid var(--accent);
+}

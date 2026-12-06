@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Два стола — прототип (Север)</title>
-    <link rel="stylesheet" href="/css/styles.css?v=3" />
+    <title>Два стола — Север и Юг</title>
+    <link rel="stylesheet" href="/css/styles.css?v=4" />
   </head>
   <body>
     <header class="top">
@@ -12,32 +12,46 @@
       <p id="don-header" class="don-line"></p>
       <div class="phase-row">
         <span id="phase-label"></span>
+        <span id="night-turn-label" class="night-turn"></span>
         <span id="phase-timer" class="timer"></span>
-        <button type="button" id="skip-phase-btn" class="ghost">Завершить фазу</button>
+        <button type="button" id="skip-phase-btn" class="ghost">Завершить фазу / ход</button>
       </div>
       <p id="counts"></p>
     </header>
 
     <section id="lobby" class="lobby">
-      <h2>Город Север — 9 мест</h2>
-      <p>Выберите место за столом. Остальные восемь — боты с таймером.</p>
-      <div id="seat-pick" class="seat-pick"></div>
+      <h2>Два города · по 9 мест</h2>
+      <p>Выберите место в Севере или Юге. Остальные 17 — боты.</p>
+      <div class="lobby-cities">
+        <div>
+          <h3 class="city-heading north">Север</h3>
+          <div id="seat-pick-north" class="seat-pick"></div>
+        </div>
+        <div>
+          <h3 class="city-heading south">Юг</h3>
+          <div id="seat-pick-south" class="seat-pick"></div>
+        </div>
+      </div>
       <button type="button" id="start-btn" class="primary" disabled>Начать партию</button>
       <details class="rules-hint">
         <summary>Кратко о правилах</summary>
         <ul>
-          <li>4 чёрных (Дон + 3 мафии), 5 красных. Дон виден всем.</li>
-          <li>Ночь → рассвет → командный разговор (стулья) → день (выдвижение, спор, голос).</li>
-          <li>Чёрные побеждают при строгом перевесе; красные — если все четверо чёрных мертвы.</li>
+          <li>В каждом городе: Дон (открыт), 3 мафии, путана, доктор, шериф, 2 мирных.</li>
+          <li>Ночью путана и визиты — свой город; выстрел чёрных — чужой город.</li>
+          <li>Активные роли ходят по 10 с; мирные спят.</li>
         </ul>
       </details>
     </section>
 
     <main id="main-game" hidden>
-      <div class="layout">
-        <section>
-          <h2>Стол</h2>
-          <div id="seats" class="seats-grid"></div>
+      <div class="layout dual-cities">
+        <section class="city-block">
+          <h2 class="city-heading north">Север</h2>
+          <div id="seats-north" class="seats-grid"></div>
+        </section>
+        <section class="city-block">
+          <h2 class="city-heading south">Юг</h2>
+          <div id="seats-south" class="seats-grid"></div>
         </section>
         <aside class="sidebar">
           <div id="role-card" class="card"></div>
@@ -57,6 +71,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=3"></script>
+    <script type="module" src="/js/app.js?v=4"></script>
   </body>
 </html>
