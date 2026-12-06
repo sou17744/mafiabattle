@@ -94,7 +94,7 @@ export const PHASE_LABELS = {
   [PHASE.GAME_OVER]: 'Конец игры',
 };
 
-export const NIGHT_TURN_SECONDS = 10;
+export const NIGHT_TURN_SECONDS = 60;
 
 export const PHASE_DURATIONS = {
   [PHASE.DAWN]: 10,
