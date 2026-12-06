@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=24';
+} from './constants.js?v=25';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -47,6 +47,9 @@ export class GameEngine {
     this.dayNumber = 0;
     this.players = [];
     this.humanSeat = null;
+    this.twoHumanMode = true;
+    this.viewingPlayer = 'A';
+    this.lobbyReady = { A: false, B: false };
     this.log = [];
     this.donSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
     this.nightTurnQueue = [];
@@ -98,11 +101,127 @@ export class GameEngine {
   }
 
   humanPlayer() {
+    if (this.twoHumanMode) {
+      const seat = this.actingSeatForPlayer(this.viewingPlayer);
+      return seat != null ? this.playerBySeat(seat) : null;
+    }
     return this.playerBySeat(this.humanSeat);
   }
 
   humanCity() {
+    if (this.twoHumanMode) {
+      return this.viewingPlayer === 'A' ? CITY.NORTH : CITY.SOUTH;
+    }
     return this.humanPlayer()?.city ?? CITY.NORTH;
+  }
+
+  factionForRoleCity(city, role) {
+    if (city === CITY.NORTH && roleSide(role) === SIDE.RED) return 'A';
+    if (city === CITY.SOUTH && roleSide(role) === SIDE.BLACK) return 'B';
+    return null;
+  }
+
+  playerIdForSeat(seat) {
+    if (!this.twoHumanMode) return null;
+    const p = this.playerBySeat(seat);
+    if (!p) return null;
+    return this.factionForRoleCity(p.city, p.role);
+  }
+
+  controlledBy(seat) {
+    return this.playerIdForSeat(seat);
+  }
+
+  seatsForPlayer(playerId) {
+    return this.players.filter((p) => p.alive && this.controlledBy(p.seat) === playerId);
+  }
+
+  representativeSeat(playerId) {
+    const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
+    const alive = this.livingInCity(city).filter((p) => this.controlledBy(p.seat) === playerId);
+    if (alive.length) return alive[0].seat;
+    return this.players.find((p) => this.controlledBy(p.seat) === playerId)?.seat ?? null;
+  }
+
+  actingSeatForPlayer(playerId) {
+    if (!playerId) return null;
+    if (this.phase === PHASE.NIGHT) {
+      const turn = this.currentNightTurn();
+      if (!turn) return null;
+      if (turn.action === 'mafia_unanimous') {
+        const city = turn.city;
+        const expected = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
+        if (city !== expected) return null;
+        const voters = this.livingMafiaVoters(city).filter((m) => this.controlledBy(m.seat) === playerId);
+        if (!voters.length) return null;
+        if (voters.some((m) => this.canActNight(m.seat))) return voters[0].seat;
+        return null;
+      }
+      if (this.controlledBy(turn.seat) === playerId) return turn.seat;
+      return null;
+    }
+    const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
+    if (this.phase === PHASE.DAY_NOMINATE) {
+      const p = this.livingInCity(city).find(
+        (x) => this.controlledBy(x.seat) === playerId && this.nominations[city][x.seat] === undefined,
+      );
+      return p?.seat ?? null;
+    }
+    if (this.phase === PHASE.DAY_VOTE) {
+      const p = this.livingInCity(city).find(
+        (x) => this.controlledBy(x.seat) === playerId && this.lynchVotes[city][x.seat] === undefined,
+      );
+      return p?.seat ?? null;
+    }
+    return this.representativeSeat(playerId);
+  }
+
+  viewerActsNight() {
+    if (this.phase !== PHASE.NIGHT) return false;
+    const seat = this.actingSeatForPlayer(this.viewingPlayer);
+    if (seat == null) return false;
+    const turn = this.currentNightTurn();
+    if (!turn) return false;
+    if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') return false;
+    return this.canActNight(seat);
+  }
+
+  submitMafiaVoteAsPlayer(playerId, targetSeat) {
+    const turn = this.currentNightTurn();
+    if (!turn || turn.action !== 'mafia_unanimous') return { ok: false, error: 'Не фаза голоса мафии' };
+    const voters = this.livingMafiaVoters(turn.city).filter((m) => this.controlledBy(m.seat) === playerId);
+    if (!voters.length) return { ok: false, error: 'Не ваш ход' };
+    for (const m of voters) {
+      const res = this.submitMafiaVote(m.seat, targetSeat);
+      if (!res.ok) return res;
+    }
+    return { ok: true };
+  }
+
+  nominateAsPlayer(playerId, targetSeat) {
+    const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
+    const seats = this.livingInCity(city).filter(
+      (p) => this.controlledBy(p.seat) === playerId && this.nominations[city][p.seat] === undefined,
+    );
+    if (!seats.length) return { ok: false, error: 'Уже выдвинули' };
+    for (const p of seats) {
+      const res = this.nominate(p.seat, targetSeat);
+      if (!res.ok) return res;
+    }
+    return { ok: true };
+  }
+
+  castLynchVoteAsPlayer(playerId, targetSeat) {
+    const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
+    const seats = this.livingInCity(city).filter(
+      (p) => this.controlledBy(p.seat) === playerId && this.lynchVotes[city][p.seat] === undefined,
+    );
+    if (!seats.length) return { ok: false, error: 'Уже проголосовали' };
+    for (const p of seats) {
+      const res = this.castLynchVote(p.seat, targetSeat);
+      if (!res.ok) return res;
+    }
+    return { ok: true };
   }
 
   livingBlackCount(city) {
@@ -135,7 +254,54 @@ export class GameEngine {
     return true;
   }
 
+  startGameTwoHuman() {
+    this.twoHumanMode = true;
+    this.viewingPlayer = 'A';
+    this.players = [];
+    this.log = [];
+    this.dayNumber = 0;
+    this.donSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
+    this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
+    this.lynchVotes = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
+    this.cityWinner = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
+    this.winner = null;
+    this.winnerReason = '';
+    const names = shuffle(BOT_NAMES);
+    let npcIdx = 0;
+
+    for (const city of [CITY.NORTH, CITY.SOUTH]) {
+      const roles = createRoleDeck();
+      const base = city === CITY.NORTH ? 0 : PLAYERS_PER_CITY;
+      for (let i = 0; i < PLAYERS_PER_CITY; i++) {
+        const seat = base + i;
+        const role = roles[i];
+        const pid = this.factionForRoleCity(city, role);
+        const name =
+          pid === 'A' ? 'Игрок A' : pid === 'B' ? 'Игрок B' : names[npcIdx++] ?? `Сторона ${seat}`;
+        this.players.push({
+          seat,
+          city,
+          name,
+          role,
+          alive: true,
+          isHuman: pid != null,
+          controlledBy: pid,
+        });
+        if (role === ROLE.DON) this.donSeatByCity[city] = seat;
+      }
+    }
+
+    this.phase = PHASE.NIGHT;
+    this.dayNumber = 1;
+    this._startNightQueue();
+    this.addLog(
+      `Два игрока: A — красные ${CITY_LABELS[CITY.NORTH]}; B — чёрные ${CITY_LABELS[CITY.SOUTH]}. Ночь ${this.dayNumber}.`,
+    );
+    return this.snapshot();
+  }
+
   startGame(humanSeat) {
+    this.twoHumanMode = false;
     this.reset();
     this.humanSeat = humanSeat;
     const names = shuffle(BOT_NAMES);
@@ -195,11 +361,21 @@ export class GameEngine {
     };
   }
 
-  visibleRoleFor(seat, viewerSeat) {
+  visibleRoleFor(seat, viewerRef) {
     const p = this.playerBySeat(seat);
     if (!p) return null;
-    if (seat === viewerSeat) return p.role;
-    const viewer = this.playerBySeat(viewerSeat);
+    if (this.twoHumanMode) {
+      const vp = typeof viewerRef === 'string' ? viewerRef : this.viewingPlayer;
+      const myCity = vp === 'A' ? CITY.NORTH : CITY.SOUTH;
+      const mySide = vp === 'A' ? SIDE.RED : SIDE.BLACK;
+      if (this.controlledBy(seat) === vp) return p.role;
+      if (p.city === myCity && roleSide(p.role) === mySide) return p.role;
+      if (!p.alive) return p.role;
+      if (p.role === ROLE.DON) return ROLE.DON;
+      return null;
+    }
+    if (seat === viewerRef) return p.role;
+    const viewer = this.playerBySeat(viewerRef);
     if (viewer && viewer.city === p.city && this.isBlackRole(viewer.role) && this.isBlackRole(p.role) && viewer.alive) {
       return p.role;
     }

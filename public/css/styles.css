@@ -91,6 +91,52 @@ body {
   padding: 0 1rem;
 }
 
+.two-player-lobby {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.two-player-btn {
+  min-height: 4.5rem;
+  line-height: 1.35;
+}
+
+.two-player-btn .small {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lobby-status {
+  margin: 0.5rem 0 1rem;
+  color: var(--muted);
+}
+
+.view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.view-switch-label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.view-switch-btn {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.75rem;
+}
+
+.view-switch-btn.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(77, 171, 247, 0.35);
+}
+
 .seat-pick {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

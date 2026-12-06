@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=24';
-import { GameEngine } from './game-engine.js?v=24';
+} from './constants.js?v=26';
+import { GameEngine } from './game-engine.js?v=26';
 import {
-  runBotForCurrentNightTurn,
-  runMafiaUnanimousBots,
-  runAllBotNominations,
-  runAllBotLynchVotes,
-} from './bots.js?v=24';
+  runUncontrolledNightTurn,
+  runMafiaUnanimousAuto,
+  runAllUncontrolledNominations,
+  runAllUncontrolledLynchVotes,
+} from './auto-side.js?v=26';
 
 const engine = new GameEngine();
 
@@ -59,10 +59,29 @@ const el = {
   nightHintPopup: document.getElementById('night-hint-popup'),
   nightHintPhase: document.getElementById('night-hint-popup-phase'),
   nightHintAction: document.getElementById('night-hint-popup-action'),
+  viewSwitch: document.getElementById('view-switch'),
+  readyA: document.getElementById('ready-a'),
+  readyB: document.getElementById('ready-b'),
+  lobbyStatus: document.getElementById('lobby-status'),
 };
 
+function actingSeat() {
+  if (engine.twoHumanMode) {
+    return (
+      engine.actingSeatForPlayer(engine.viewingPlayer) ??
+      engine.representativeSeat(engine.viewingPlayer)
+    );
+  }
+  return engine.humanSeat;
+}
+
 function human() {
-  return engine.playerBySeat(engine.humanSeat);
+  const seat = actingSeat();
+  return seat != null ? engine.playerBySeat(seat) : null;
+}
+
+function viewingPlayerId() {
+  return engine.twoHumanMode ? engine.viewingPlayer : null;
 }
 
 function clearTimer() {
@@ -94,17 +113,17 @@ function onPhaseTimeout() {
       render();
       break;
     case PHASE.DAY_NOMINATE:
-      runAllBotNominations(engine);
+      runAllUncontrolledNominations(engine);
       engine.beginDayDebate();
       render();
       break;
     case PHASE.DAY_DEBATE:
       engine.beginDayVote();
-      runAllBotLynchVotes(engine);
+      runAllUncontrolledLynchVotes(engine);
       render();
       break;
     case PHASE.DAY_VOTE:
-      runAllBotLynchVotes(engine);
+      runAllUncontrolledLynchVotes(engine);
       engine.resolveLynch();
       render();
       break;
@@ -121,11 +140,11 @@ function onNightTurnTimeout() {
   const turn = engine.currentNightTurn();
   if (!turn || engine.phase !== PHASE.NIGHT) return;
   if (turn.action === 'mafia_unanimous') {
-    runMafiaUnanimousBots(engine);
+    runMafiaUnanimousAuto(engine);
     engine.skipCurrentNightTurn();
   } else if (turn.seat != null && !engine.nightTurnSubmitted.has(turn.seat)) {
     const actor = engine.playerBySeat(turn.seat);
-    if (actor && !actor.isHuman) runBotForCurrentNightTurn(engine);
+    if (actor && !actor.isHuman) runUncontrolledNightTurn(engine, turn);
     if (engine.canActNight(turn.seat)) engine.skipCurrentNightTurn();
   }
   phaseEndsAt = 0;
@@ -173,6 +192,7 @@ function resetToLobby() {
 
   el.startBtn.disabled = true;
   delete el.startBtn.dataset.seat;
+  engine.lobbyReady = { A: false, B: false };
 
   renderLobby();
 }
@@ -185,32 +205,23 @@ function syncPhaseTheme() {
 }
 
 function renderLobby() {
-  const north = document.getElementById('seat-pick-north');
-  const south = document.getElementById('seat-pick-south');
-  north.innerHTML = '';
-  south.innerHTML = '';
+  if (el.readyA) {
+    el.readyA.classList.toggle('selected', engine.lobbyReady.A);
+    el.readyB.classList.toggle('selected', engine.lobbyReady.B);
+  }
+  if (el.lobbyStatus) {
+    el.lobbyStatus.textContent = engine.lobbyReady.A && engine.lobbyReady.B
+      ? 'Оба готовы — можно начинать.'
+      : 'Игрок A (красные 🇮🇹) и игрок B (чёрные 🇯🇵): отметьте готовность.';
+  }
+  el.startBtn.disabled = !(engine.lobbyReady.A && engine.lobbyReady.B);
+}
 
-  const makePick = (grid, base) => {
-    for (let i = 0; i < PLAYERS_PER_CITY; i++) {
-      const seat = base + i;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'seat-pick-btn';
-      btn.textContent = `Место ${i + 1}`;
-      btn.addEventListener('click', () => {
-        [...north.querySelectorAll('button'), ...south.querySelectorAll('button')].forEach((b) =>
-          b.classList.remove('selected'),
-        );
-        btn.classList.add('selected');
-        el.startBtn.disabled = false;
-        el.startBtn.dataset.seat = String(seat);
-      });
-      grid.appendChild(btn);
-    }
-  };
-
-  makePick(north, 0);
-  makePick(south, PLAYERS_PER_CITY);
+function setViewingPlayer(id) {
+  if (!engine.twoHumanMode) return;
+  engine.viewingPlayer = id;
+  selectedTarget = null;
+  render();
 }
 
 function render() {
@@ -225,6 +236,12 @@ function render() {
   el.lobby.hidden = true;
   document.getElementById('main-game').hidden = false;
   el.gameOver.hidden = engine.phase !== PHASE.GAME_OVER;
+  if (el.viewSwitch) {
+    el.viewSwitch.hidden = !engine.twoHumanMode;
+    el.viewSwitch.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.view === engine.viewingPlayer);
+    });
+  }
 
   const donN = engine.playerBySeat(engine.donSeatByCity[CITY.NORTH]);
   const donS = engine.playerBySeat(engine.donSeatByCity[CITY.SOUTH]);
@@ -252,7 +269,7 @@ function render() {
     engine.maybeAutoSkipBlockedNightTurn();
     maybeRunNightBot();
   }
-  if (engine.phase === PHASE.DAY_NOMINATE) runAllBotNominations(engine);
+  if (engine.phase === PHASE.DAY_NOMINATE) runAllUncontrolledNominations(engine);
   if (engine.phase === PHASE.DAY_VOTE) {
     if (engine.lynchVotesComplete(CITY.NORTH) && engine.lynchVotesComplete(CITY.SOUTH)) {
       setTimeout(() => {
@@ -262,7 +279,7 @@ function render() {
         }
       }, 300);
     } else {
-      runAllBotLynchVotes(engine);
+      runAllUncontrolledLynchVotes(engine);
     }
   }
 }
@@ -273,13 +290,20 @@ function maybeRunNightBot() {
   const key = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
   if (key === botNightHandledKey) return;
   if (turn.action === 'mafia_unanimous') {
+    const voters = engine.livingMafiaVoters(turn.city);
+    if (voters.length > 0 && voters.every((m) => !m.isHuman)) {
+      botNightHandledKey = key;
+      runMafiaUnanimousAuto(engine);
+      render();
+      return;
+    }
     if (humanWaitingOnMafiaVote()) return;
     botNightHandledKey = key;
     setTimeout(() => {
       if (engine.phase !== PHASE.NIGHT) return;
       if (engine.currentNightTurn()?.action !== 'mafia_unanimous') return;
       if (humanWaitingOnMafiaVote()) return;
-      runMafiaUnanimousBots(engine);
+      runMafiaUnanimousAuto(engine);
       render();
     }, 350);
     return;
@@ -290,7 +314,7 @@ function maybeRunNightBot() {
   setTimeout(() => {
     if (engine.phase !== PHASE.NIGHT) return;
     if (engine.currentNightTurn()?.seat !== turn.seat) return;
-    if (engine.canActNight(turn.seat)) runBotForCurrentNightTurn(engine);
+    runUncontrolledNightTurn(engine, turn);
     phaseEndsAt = 0;
     render();
   }, 350);
@@ -334,8 +358,9 @@ function nightPromptCopy(turn) {
   }
 }
 
-/** Игрок-человек сейчас должен совершить ночное действие (таймер 60 с). */
+/** Активный экран сейчас должен совершить ночное действие (таймер 60 с). */
 function humanNightActionActive() {
+  if (engine.twoHumanMode) return engine.viewerActsNight();
   const h = human();
   if (!h?.alive || engine.phase !== PHASE.NIGHT) return false;
   const turn = engine.currentNightTurn();
@@ -364,6 +389,9 @@ function nightTurnDurationSeconds() {
 }
 
 function humanDayActionActive() {
+  if (engine.twoHumanMode) {
+    return engine.actingSeatForPlayer(engine.viewingPlayer) != null;
+  }
   const h = human();
   if (!h?.alive) return false;
   const city = h.city;
@@ -408,10 +436,15 @@ function humanTurnHintActionLine() {
     const h = human();
     if (!h) return null;
     const turn = engine.currentNightTurn();
-    if (turn?.action === 'mafia_unanimous' && h.role === ROLE.MAFIA) {
+    if (
+      turn?.action === 'mafia_unanimous' &&
+      (engine.twoHumanMode ? engine.viewingPlayer === 'B' : h.role === ROLE.MAFIA)
+    ) {
       return 'Мафия: выберите цель';
     }
-    switch (h.role) {
+    const act = engine.playerBySeat(actingSeat());
+    const role = act?.role ?? h.role;
+    switch (role) {
       case ROLE.PROSTITUTE:
         return 'Путана: кого посетить';
       case ROLE.DOCTOR:
@@ -533,14 +566,15 @@ function renderTimers() {
 }
 
 function humanCity() {
-  return human()?.city ?? null;
+  return engine.humanCity();
 }
 
 function roleBadgeText(p) {
-  if (p.role === ROLE.DON) return ROLE_BADGE[ROLE.DON];
+  const shown = engine.twoHumanMode
+    ? engine.visibleRoleFor(p.seat, engine.viewingPlayer)
+    : engine.visibleRoleFor(p.seat, actingSeat());
+  if (shown) return ROLE_BADGE[shown] || ROLE_LABELS[shown];
   if (!p.alive) return ROLE_BADGE[p.role] || '?';
-  const hc = humanCity();
-  if (hc && p.city === hc) return ROLE_BADGE[p.role] || ROLE_LABELS[p.role];
   return '';
 }
 
@@ -564,19 +598,28 @@ function avatarGlyph(city, role, hideRole) {
 
 /** Когда человек выбирает цель на сетке иконок: enemy | ally | any | lynch. */
 function humanTargetPickMode() {
-  const h = human();
-  if (!h?.alive) return null;
   if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) return 'enemy';
   if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive()) return 'lynch';
   if (engine.phase !== PHASE.NIGHT) return null;
-  if (!engine.isCurrentNightActor(h.seat) || !engine.canActNight(h.seat)) return null;
+  const seat = actingSeat();
+  const h = human();
+  if (!h?.alive || seat == null) return null;
+  if (engine.twoHumanMode) {
+    if (!engine.viewerActsNight()) return null;
+  } else if (!engine.isCurrentNightActor(h.seat) || !engine.canActNight(h.seat)) {
+    return null;
+  }
   const turn = engine.currentNightTurn();
   if (!turn) return null;
   if (turn.action === 'mafia_unanimous') {
+    if (engine.twoHumanMode) {
+      if (engine.viewingPlayer === 'B' && turn.city === CITY.SOUTH) return 'enemy';
+      return null;
+    }
     if (h.role === ROLE.MAFIA && h.city === turn.city) return 'enemy';
     return null;
   }
-  if (turn.seat !== h.seat) return null;
+  if (turn.seat !== seat) return null;
   if (turn.action === 'doctor') return 'ally';
   if (turn.action === 'sheriff') return 'enemy';
   if (turn.action === 'prostitute') return 'any';
@@ -597,10 +640,16 @@ function isValidPickTarget(seat) {
     return t.city === h.city && validTargetsForHuman().some((p) => p.seat === seat);
   }
   if (mode === 'any') {
-    return seat !== h.seat && validTargetsForHuman().some((p) => p.seat === seat);
+    const act = actingSeat();
+    return act != null && seat !== act && validTargetsForHuman().some((p) => p.seat === seat);
   }
   if (mode === 'lynch') {
-    return engine._nomineeSet(h.city).has(seat);
+    const city = engine.twoHumanMode
+      ? engine.viewingPlayer === 'A'
+        ? CITY.NORTH
+        : CITY.SOUTH
+      : h.city;
+    return engine._nomineeSet(city).has(seat);
   }
   return false;
 }
@@ -639,15 +688,20 @@ function renderCityGrid(city, container) {
     card.type = 'button';
     card.className = `seat-card player-icon ${team.css}`;
     if (!p.alive) card.classList.add('dead');
-    if (p.seat === engine.humanSeat) card.classList.add('you');
+    if (engine.twoHumanMode) {
+      if (engine.controlledBy(p.seat) === engine.viewingPlayer) card.classList.add('you');
+    } else if (p.seat === engine.humanSeat) card.classList.add('you');
     if (p.role === ROLE.DON) card.classList.add('don-icon');
 
     const turn = engine.currentNightTurn();
     if (turn?.seat === p.seat) card.classList.add('night-active');
 
     const badge = roleBadgeText(p);
-    const hideRole = p.alive && p.role !== ROLE.DON && p.city !== humanCity();
-    const avatar = avatarGlyph(city, p.role, hideRole);
+    const shownRole = engine.twoHumanMode
+      ? engine.visibleRoleFor(p.seat, engine.viewingPlayer)
+      : p.role;
+    const hideRole = p.alive && !shownRole;
+    const avatar = avatarGlyph(city, shownRole || p.role, hideRole);
     let meta = p.alive ? 'в игре' : 'выбыл';
     if (pickMode && p.alive) {
       if (isValidPickTarget(p.seat)) {
@@ -674,14 +728,18 @@ function renderCityGrid(city, container) {
       if (!h) return;
       if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) {
         if (!isValidPickTarget(p.seat)) return;
-        const res = engine.nominate(h.seat, p.seat);
+        const res = engine.twoHumanMode
+          ? engine.nominateAsPlayer(engine.viewingPlayer, p.seat)
+          : engine.nominate(h.seat, p.seat);
         if (!res.ok) alert(res.error);
         else render();
         return;
       }
       if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive()) {
         if (!isValidPickTarget(p.seat)) return;
-        const res = engine.castLynchVote(h.seat, p.seat);
+        const res = engine.twoHumanMode
+          ? engine.castLynchVoteAsPlayer(engine.viewingPlayer, p.seat)
+          : engine.castLynchVote(h.seat, p.seat);
         if (!res.ok) alert(res.error);
         else render();
         return;
@@ -714,6 +772,19 @@ function renderLog() {
 }
 
 function renderRoleCard() {
+  if (engine.twoHumanMode) {
+    const id = engine.viewingPlayer;
+    const title =
+      id === 'A'
+        ? `${TEAM[CITY.NORTH].emblem} Игрок A · красные Италии`
+        : `${TEAM[CITY.SOUTH].emblem} Игрок B · чёрные Якудзы`;
+    const roles =
+      id === 'A'
+        ? 'Путана, доктор, шериф и мирные вашего города.'
+        : 'Дон и три мафии вашего города.';
+    el.roleCard.innerHTML = `<h3>${title}</h3><p>${roles}</p><p class="small">Роли своей фракции видны только вам; у соперника — скрыты.</p>`;
+    return;
+  }
   const h = human();
   if (!h) return;
   el.roleCard.innerHTML = `
@@ -724,7 +795,11 @@ function renderRoleCard() {
 
 function renderSheriff() {
   const h = human();
-  if (!h || h.role !== ROLE.SHERIFF) {
+  const hasSheriff =
+    engine.twoHumanMode &&
+    engine.viewingPlayer === 'A' &&
+    engine.livingInCity(CITY.NORTH).some((p) => p.role === ROLE.SHERIFF && p.controlledBy === 'A');
+  if (engine.twoHumanMode ? !hasSheriff : !h || h.role !== ROLE.SHERIFF) {
     el.sheriffBox.hidden = true;
     return;
   }
@@ -737,7 +812,11 @@ function renderSheriff() {
 function renderProstitute() {
   const h = human();
   if (!el.prostituteBox) return;
-  if (!h || h.role !== ROLE.PROSTITUTE) {
+  const hasProstitute =
+    engine.twoHumanMode &&
+    engine.viewingPlayer === 'A' &&
+    engine.livingInCity(CITY.NORTH).some((p) => p.role === ROLE.PROSTITUTE && p.controlledBy === 'A');
+  if (engine.twoHumanMode ? !hasProstitute : !h || h.role !== ROLE.PROSTITUTE) {
     el.prostituteBox.hidden = true;
     return;
   }
@@ -777,31 +856,39 @@ function renderGameOver() {
 
 function validTargetsForHuman() {
   const h = human();
+  const seat = actingSeat();
   const turn = engine.currentNightTurn();
-  if (!h || !turn) return [];
+  if (!h || !turn || seat == null) return [];
   if (turn.action === 'mafia_unanimous') {
-    if (h.role !== ROLE.MAFIA || h.city !== turn.city || !engine.canActNight(h.seat)) return [];
+    if (engine.twoHumanMode) {
+      if (engine.controlledBy(seat) !== engine.viewingPlayer) return [];
+    } else if (h.role !== ROLE.MAFIA || h.city !== turn.city || !engine.canActNight(seat)) return [];
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return engine.livingInCity(other).filter((p) => engine.canMafiaShootTarget(h.seat, p.seat));
+    return engine.livingInCity(other).filter((p) => engine.canMafiaShootTarget(seat, p.seat));
   }
-  if (turn.seat !== h.seat) return [];
+  if (turn.seat !== seat) return [];
 
   if (turn.action === 'prostitute') {
-    return engine.livingPlayers().filter((p) => p.seat !== h.seat);
+    return engine.livingPlayers().filter((p) => p.seat !== seat);
   }
   if (turn.action === 'doctor') {
-    return engine.livingInCity(h.city).filter((p) => engine.canDoctorHealTarget(h.seat, p.seat));
+    return engine.livingInCity(h.city).filter((p) => engine.canDoctorHealTarget(seat, p.seat));
   }
   if (turn.action === 'sheriff') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return engine.livingInCity(other).filter((p) => engine.canSheriffCheckTarget(h.seat, p.seat));
+    return engine.livingInCity(other).filter((p) => engine.canSheriffCheckTarget(seat, p.seat));
   }
   return [];
 }
 
 function renderPanel() {
   el.panel.innerHTML = '';
-  const h = human();
+  const seat = actingSeat();
+  const h = seat != null ? engine.playerBySeat(seat) : human();
+  if (!h && engine.twoHumanMode && engine.phase !== PHASE.GAME_OVER) {
+    el.panel.innerHTML = '<p>Ваша фракция выбыла — можно смотреть оба города.</p>';
+    return;
+  }
   if (!h) return;
 
   if (engine.phase === PHASE.NIGHT) {
@@ -810,11 +897,28 @@ function renderPanel() {
       el.panel.innerHTML = '<p>Подсчёт ночи…</p>';
       return;
     }
-    if (engine.isProstituteGuestTonight(h.seat) && (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked')) {
+    const guestBlocked =
+      (engine.twoHumanMode &&
+        engine.seatsForPlayer(engine.viewingPlayer).some(
+          (p) =>
+            engine.isProstituteGuestTonight(p.seat) &&
+            (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked'),
+        )) ||
+      (!engine.twoHumanMode &&
+        engine.isProstituteGuestTonight(h.seat) &&
+        (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked'));
+    if (guestBlocked) {
       el.panel.innerHTML = '<p><strong>Вы гость путаны.</strong> Ночной ход пропущен до рассвета.</p>';
       return;
     }
-    if (!engine.isCurrentNightActor(h.seat)) {
+    if (!humanNightActionActive()) {
+      if (engine.twoHumanMode) {
+        const other = engine.viewingPlayer === 'A' ? 'B' : 'A';
+        if (engine.actingSeatForPlayer(other)) {
+          el.panel.innerHTML = `<p>Сейчас ход <strong>игрока ${other}</strong>. Переключите экран в шапке.</p>`;
+          return;
+        }
+      }
       if (turn.action === 'mafia_unanimous') {
         el.panel.innerHTML = `<p>Голос мафии (${CITY_LABELS[turn.city]}): единогласная цель за ${MAFIA_VOTE_SECONDS} с.</p>`;
       } else {
@@ -825,7 +929,7 @@ function renderPanel() {
     }
     const hint = {
       prostitute: 'Клик по любому живому. Спасение гостя от выстрела ценой жизни; блок роли; окно у чужой путаны.',
-      mafia_unanimous: `Мафия: все три должны выбрать одну иконку соперника за ${MAFIA_VOTE_SECONDS} с.`,
+      mafia_unanimous: `Мафия: один клик по сопернику — голос всех ваших мафий за ${NIGHT_TURN_SECONDS} с.`,
       doctor: 'Клик по союзнику своего клана — лечение от выстрела (с учётом лимитов).',
       sheriff: 'Клик по одной иконке соперника — личный ответ: мафия / не мафия.',
     }[turn.action];
@@ -837,11 +941,15 @@ function renderPanel() {
       ok.className = 'primary';
       ok.textContent = `Подтвердить: ${t?.name}`;
       ok.addEventListener('click', () => {
+        const act = actingSeat();
         let res;
-        if (turn.action === 'prostitute') res = engine.submitProstitute(h.seat, selectedTarget);
-        else if (turn.action === 'mafia_unanimous') res = engine.submitMafiaVote(h.seat, selectedTarget);
-        else if (turn.action === 'doctor') res = engine.submitDoctor(h.seat, selectedTarget);
-        else if (turn.action === 'sheriff') res = engine.submitSheriff(h.seat, selectedTarget);
+        if (turn.action === 'prostitute') res = engine.submitProstitute(act, selectedTarget);
+        else if (turn.action === 'mafia_unanimous') {
+          res = engine.twoHumanMode
+            ? engine.submitMafiaVoteAsPlayer(engine.viewingPlayer, selectedTarget)
+            : engine.submitMafiaVote(act, selectedTarget);
+        } else if (turn.action === 'doctor') res = engine.submitDoctor(act, selectedTarget);
+        else if (turn.action === 'sheriff') res = engine.submitSheriff(act, selectedTarget);
         if (res && !res.ok) alert(res.error);
         else {
           selectedTarget = null;
@@ -854,27 +962,25 @@ function renderPanel() {
     return;
   }
 
-  if (!h.alive && engine.phase !== PHASE.GAME_OVER) {
-    el.panel.innerHTML = '<p>Вы мертвы — наблюдайте за обоими городами.</p>';
-    return;
-  }
+  const city = engine.twoHumanMode
+    ? engine.viewingPlayer === 'A'
+      ? CITY.NORTH
+      : CITY.SOUTH
+    : h.city;
 
-  const city = h.city;
-
-  if (engine.phase === PHASE.DAY_NOMINATE && h.alive && !engine.cityWinner[city]) {
-    if (engine.nominations[city][h.seat] !== undefined) {
-      el.panel.innerHTML = '<p>Выдвижение отправлено.</p>';
-      return;
-    }
+  if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive() && !engine.cityWinner[city]) {
     const wrap = document.createElement('div');
     wrap.className = 'target-grid';
     const enemyCity = city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    const pool = engine.livingInCity(enemyCity).filter((p) => engine.canNominateTarget(h.seat, p.seat));
+    const rep = engine.representativeSeat(engine.viewingPlayer);
+    const pool = engine.livingInCity(enemyCity).filter((p) => engine.canNominateTarget(rep, p.seat));
     for (const p of pool) {
       const btn = document.createElement('button');
       btn.textContent = p.name;
       btn.addEventListener('click', () => {
-        const res = engine.nominate(h.seat, p.seat);
+        const res = engine.twoHumanMode
+          ? engine.nominateAsPlayer(engine.viewingPlayer, p.seat)
+          : engine.nominate(h.seat, p.seat);
         if (!res.ok) alert(res.error);
         else render();
       });
@@ -883,19 +989,18 @@ function renderPanel() {
     const skip = document.createElement('button');
     skip.textContent = 'Не выдвигать';
     skip.addEventListener('click', () => {
-      engine.nominate(h.seat, null);
-      render();
+      const res = engine.twoHumanMode
+        ? engine.nominateAsPlayer(engine.viewingPlayer, null)
+        : engine.nominate(h.seat, null);
+      if (res && !res.ok) alert(res.error);
+      else render();
     });
     el.panel.appendChild(wrap);
     el.panel.appendChild(skip);
     return;
   }
 
-  if (engine.phase === PHASE.DAY_VOTE && h.alive && !engine.cityWinner[city]) {
-    if (engine.lynchVotes[city][h.seat] !== undefined) {
-      el.panel.innerHTML = '<p>Голос отправлен.</p>';
-      return;
-    }
+  if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive() && !engine.cityWinner[city]) {
     const nominees = [...engine._nomineeSet(city)];
     const wrap = document.createElement('div');
     wrap.className = 'target-grid';
@@ -904,7 +1009,9 @@ function renderPanel() {
       const btn = document.createElement('button');
       btn.textContent = p.name;
       btn.addEventListener('click', () => {
-        const res = engine.castLynchVote(h.seat, s);
+        const res = engine.twoHumanMode
+          ? engine.castLynchVoteAsPlayer(engine.viewingPlayer, s)
+          : engine.castLynchVote(h.seat, s);
         if (!res.ok) alert(res.error);
         else render();
       });
@@ -913,8 +1020,11 @@ function renderPanel() {
     const abstain = document.createElement('button');
     abstain.textContent = 'Воздержаться';
     abstain.addEventListener('click', () => {
-      engine.castLynchVote(h.seat, null);
-      render();
+      const res = engine.twoHumanMode
+        ? engine.castLynchVoteAsPlayer(engine.viewingPlayer, null)
+        : engine.castLynchVote(h.seat, null);
+      if (res && !res.ok) alert(res.error);
+      else render();
     });
     el.panel.appendChild(wrap);
     el.panel.appendChild(abstain);
@@ -964,13 +1074,32 @@ function escapeHtml(s) {
 }
 
 el.startBtn.addEventListener('click', () => {
-  const seat = Number(el.startBtn.dataset.seat);
-  if (Number.isNaN(seat)) return;
-  engine.startGame(seat);
+  if (!engine.lobbyReady.A || !engine.lobbyReady.B) return;
+  engine.startGameTwoHuman();
   selectedTarget = null;
   phaseEndsAt = 0;
   render();
 });
+
+if (el.readyA) {
+  el.readyA.addEventListener('click', () => {
+    engine.lobbyReady.A = !engine.lobbyReady.A;
+    renderLobby();
+  });
+}
+if (el.readyB) {
+  el.readyB.addEventListener('click', () => {
+    engine.lobbyReady.B = !engine.lobbyReady.B;
+    renderLobby();
+  });
+}
+if (el.viewSwitch) {
+  el.viewSwitch.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-view]');
+    if (!btn) return;
+    setViewingPlayer(btn.dataset.view);
+  });
+}
 
 el.skipBtn.addEventListener('click', skipPhase);
 el.rematchBtn.addEventListener('click', resetToLobby);

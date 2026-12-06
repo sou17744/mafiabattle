@@ -6,12 +6,17 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <title>Два стола — Мафия vs Якудза</title>
-    <link rel="stylesheet" href="/css/styles.css?v=24" />
+    <link rel="stylesheet" href="/css/styles.css?v=26" />
   </head>
   <body class="versus-screen phase-theme--day">
     <header class="top">
       <h1>Итальянская мафия <span class="vs">VS</span> Японская якудза</h1>
       <p id="don-header" class="don-line"></p>
+      <div id="view-switch" class="view-switch" hidden>
+        <span class="view-switch-label">Экран:</span>
+        <button type="button" class="view-switch-btn" data-view="A">Игрок A · красные 🇮🇹</button>
+        <button type="button" class="view-switch-btn" data-view="B">Игрок B · чёрные 🇯🇵</button>
+      </div>
       <div class="phase-row">
         <span id="phase-label"></span>
         <span id="night-turn-label" class="night-turn"></span>
@@ -22,25 +27,24 @@
     </header>
 
     <section id="lobby" class="lobby">
-      <h2>Выберите место · 9 на клан</h2>
-      <p>Роли: Дон, 3 мафии, путана, доктор, шериф, 2 мирных.</p>
-      <div class="lobby-cities">
-        <div class="team-panel team-italian">
-          <h3 class="city-heading">🇮🇹 Итальянская мафия</h3>
-          <div id="seat-pick-north" class="seat-pick"></div>
-        </div>
-        <div class="versus-badge">VS</div>
-        <div class="team-panel team-yakuza">
-          <h3 class="city-heading">🇯🇵 Японская якудза</h3>
-          <div id="seat-pick-south" class="seat-pick"></div>
-        </div>
+      <h2>Два игрока · один экран</h2>
+      <p>По умолчанию без ботов. Каждый видит только роли своей фракции.</p>
+      <div class="two-player-lobby">
+        <button type="button" id="ready-a" class="seat-pick-btn two-player-btn">
+          Игрок A<br /><span class="small">Красные · Италия 🇮🇹</span>
+        </button>
+        <button type="button" id="ready-b" class="seat-pick-btn two-player-btn">
+          Игрок B<br /><span class="small">Чёрные · Якудза 🇯🇵</span>
+        </button>
       </div>
+      <p id="lobby-status" class="lobby-status">Игрок A и B: отметьте готовность.</p>
       <button type="button" id="start-btn" class="primary" disabled>Начать партию</button>
       <details class="rules-hint">
         <summary>Кратко о правилах</summary>
         <ul>
-          <li>Ночь: путана (60 с) → мафия (10 с, единогласно) → доктор → шериф (60 с). Правила: docs/night-algorithms.ru.md</li>
-          <li>Бейджи ролей только у вашего клана; у соперников — место и клан. Дон открыт.</li>
+          <li>A: путана, доктор, шериф, мирные (Север). B: Дон и мафия (Юг).</li>
+          <li>Ночь: путана → мафия → доктор → шериф. День: выдвижение в чужой клан.</li>
+          <li>Правила: docs/night-algorithms.ru.md</li>
         </ul>
       </details>
     </section>
@@ -98,6 +102,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=24"></script>
+    <script type="module" src="/js/app.js?v=26"></script>
   </body>
 </html>
