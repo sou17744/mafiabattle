@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=23';
+} from './constants.js?v=24';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -711,11 +711,13 @@ export class GameEngine {
       return { ok: true };
     }
     const t = this.playerBySeat(targetSeat);
-    if (!t?.alive || t.city !== city) return { ok: false, error: 'Цель из вашего города' };
+    if (!t?.alive || t.city === city) {
+      return { ok: false, error: 'Кандидат только из команды соперника' };
+    }
     if (this.isDonImmune(targetSeat)) {
       return { ok: false, error: 'Дона нельзя выдвигать, пока живы мафии его команды' };
     }
-    if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[city]) {
+    if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[t.city]) {
       return { ok: false, error: 'В день 1 Дона выдвигать нельзя' };
     }
     this.nominations[city][seat] = targetSeat;

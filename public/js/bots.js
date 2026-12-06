@@ -1,4 +1,4 @@
-import { ROLE, CITY } from './constants.js?v=23';
+import { ROLE, CITY } from './constants.js?v=24';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -71,10 +71,11 @@ export function botNominate(engine, seat) {
   if (!p?.alive || p.isHuman) return;
   const city = p.city;
   if (engine.cityWinner[city]) return;
-  const targets = engine.livingInCity(city).filter((t) => t.seat !== seat && !engine.isDonImmune(t.seat));
+  const enemyCity = oppositeCity(city);
+  const targets = engine.livingInCity(enemyCity).filter((t) => !engine.isDonImmune(t.seat));
   let pool = targets;
   if (engine.dayNumber === 1) {
-    pool = targets.filter((t) => t.seat !== engine.donSeatByCity[city]);
+    pool = targets.filter((t) => t.seat !== engine.donSeatByCity[enemyCity]);
   }
   if (Math.random() < 0.15) {
     engine.nominate(seat, null);

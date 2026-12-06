@@ -66,6 +66,12 @@
 
 ---
 
+## Выдвижение кандидатов (день)
+
+- **Выбор кандидата:** при выдвижении игрок номинирует **только** кого-то из **команды соперника**, **никогда** из своей (как шериф бьёт по чужому клану ночью; Дон по-прежнему защищён от выдвижения и казни, пока живы мафии его команды).
+
+---
+
 ## Мирный
 
 - Ночью не ходит.
@@ -80,4 +86,4 @@
 
 ## Код
 
-`public/js/game-engine.js`: `_startNightQueue`, `_appendRestOfNightQueue`, `submitProstitute`, `submitMafiaVote`, `_finishMafiaUnanimousPhase`, `submitDoctor`, `canDoctorHealTarget`, `submitSheriff`, `resolveNight`, `isDonImmune`, и др.
+`public/js/game-engine.js`: `_startNightQueue`, `_appendRestOfNightQueue`, `submitProstitute`, `submitMafiaVote`, `_finishMafiaUnanimousPhase`, `submitDoctor`, `canDoctorHealTarget`, `submitSheriff`, `resolveNight`, `nominate`, `isDonImmune`, и др.
