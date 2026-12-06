@@ -25,13 +25,14 @@ function shuffle(arr) {
 
 function createRoleDeck() {
   return shuffle([
-    ROLE.DON,
+    ROLE.GODFATHER,
     ROLE.MAFIA,
     ROLE.MAFIA,
     ROLE.MAFIA,
     ROLE.PROSTITUTE,
-    ROLE.DOCTOR,
-    ROLE.SHERIFF,
+    ROLE.DOCTOR_SHERIFF,
+    ROLE.CIVILIAN,
+    ROLE.CIVILIAN,
     ROLE.CIVILIAN,
     ROLE.CIVILIAN,
   ]);
@@ -52,7 +53,7 @@ export class GameEngine {
     this.players = [];
     this.humanSeat = null;
     this.log = [];
-    this.donSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
+    this.godfatherSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
     this.nightTurnQueue = [];
     this.nightTurnIndex = 0;
     this.night = {
@@ -140,7 +141,7 @@ export class GameEngine {
           tokens: TOKEN_START,
           chairRentedBy: null,
         });
-        if (role === ROLE.DON) this.donSeatByCity[city] = seat;
+        if (role === ROLE.GODFATHER) this.godfatherSeatByCity[city] = seat;
       }
     }
 
@@ -148,7 +149,7 @@ export class GameEngine {
     this.dayNumber = 1;
     this._startNightQueue();
     this.addLog(
-      `Дон Север — ${this.playerBySeat(this.donSeatByCity[CITY.NORTH]).name}, Дон Юг — ${this.playerBySeat(this.donSeatByCity[CITY.SOUTH]).name}. Ночь ${this.dayNumber}.`,
+      `Крёстные: ${CITY_LABELS[CITY.NORTH]} — ${this.playerBySeat(this.godfatherSeatByCity[CITY.NORTH]).name}; ${CITY_LABELS[CITY.SOUTH]} — ${this.playerBySeat(this.godfatherSeatByCity[CITY.SOUTH]).name}. Ночь ${this.dayNumber}.`,
     );
     return this.snapshot();
   }
@@ -159,7 +160,7 @@ export class GameEngine {
       dayNumber: this.dayNumber,
       players: this.players.map((p) => ({ ...p })),
       humanSeat: this.humanSeat,
-      donSeatByCity: { ...this.donSeatByCity },
+      godfatherSeatByCity: { ...this.godfatherSeatByCity },
       nightTurnQueue: [...this.nightTurnQueue],
       nightTurnIndex: this.nightTurnIndex,
       currentNightTurn: this.currentNightTurn(),
@@ -189,7 +190,7 @@ export class GameEngine {
       return p.role;
     }
     if (!p.alive) return p.role;
-    if (p.role === ROLE.DON) return ROLE.DON;
+    if (p.role === ROLE.GODFATHER) return ROLE.GODFATHER;
     return null;
   }
 
@@ -212,20 +213,15 @@ export class GameEngine {
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const blacks = this.livingInCity(city)
         .filter((p) => this.isBlackRole(p.role))
-        .sort((a, b) => (a.role === ROLE.DON ? -1 : b.role === ROLE.DON ? 1 : 0));
+        .sort((a, b) => (a.role === ROLE.GODFATHER ? -1 : b.role === ROLE.GODFATHER ? 1 : 0));
       for (const p of blacks) {
         this.nightTurnQueue.push({ seat: p.seat, action: 'mafia', city });
       }
     }
 
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
-      const doc = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR);
-      if (doc) this.nightTurnQueue.push({ seat: doc.seat, action: 'doctor', city });
-    }
-
-    for (const city of [CITY.NORTH, CITY.SOUTH]) {
-      const sh = this.livingInCity(city).find((p) => p.role === ROLE.SHERIFF);
-      if (sh) this.nightTurnQueue.push({ seat: sh.seat, action: 'sheriff', city });
+      const ds = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR_SHERIFF);
+      if (ds) this.nightTurnQueue.push({ seat: ds.seat, action: 'doctor_sheriff', city });
     }
   }
 
@@ -272,26 +268,16 @@ export class GameEngine {
     return { ok: true };
   }
 
-  submitDoctor(seat, targetSeat) {
+  submitDoctorSheriff(seat, targetSeat) {
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
-    if (p.role !== ROLE.DOCTOR) return { ok: false, error: 'Не ваша роль' };
+    if (p.role !== ROLE.DOCTOR_SHERIFF) return { ok: false, error: 'Не ваша роль' };
     const t = this.playerBySeat(targetSeat);
-    if (!t?.alive || t.city !== p.city) return { ok: false, error: 'Лечите только свой город' };
+    if (!t?.alive || t.city !== p.city) return { ok: false, error: 'Только свой клан' };
     if (targetSeat === seat && this.lastDoctorSelfNight[seat]) {
       return { ok: false, error: 'Нельзя лечить себя две ночи подряд' };
     }
     this.night.heals[p.city] = targetSeat;
-    this._completeNightTurn(seat);
-    return { ok: true };
-  }
-
-  submitSheriff(seat, targetSeat) {
-    if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
-    const p = this.playerBySeat(seat);
-    if (p.role !== ROLE.SHERIFF) return { ok: false, error: 'Не ваша роль' };
-    const t = this.playerBySeat(targetSeat);
-    if (!t?.alive || t.city !== p.city) return { ok: false, error: 'Проверяйте только свой город' };
     this.night.sheriff[p.city] = targetSeat;
     this._completeNightTurn(seat);
     return { ok: true };
@@ -323,25 +309,25 @@ export class GameEngine {
 
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const blocked = this.night.blocks[city];
-      const donSeat = this.donSeatByCity[city];
+      const gfSeat = this.godfatherSeatByCity[city];
       let shotTarget = null;
 
-      if (blocked === donSeat) {
-        this.addLog(`${CITY_LABELS[city]}: Дон заблокирован — выстрела нет.`);
+      if (blocked === gfSeat) {
+        this.addLog(`${CITY_LABELS[city]}: крёстный отец заблокирован — выстрела нет.`);
       } else {
         shotTarget = this._resolveMafiaShotForCity(city, blocked);
       }
 
-      const doctor = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR);
+      const medic = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR_SHERIFF);
       let healTarget = null;
-      if (doctor && blocked !== doctor.seat && this.night.heals[city] != null) {
+      if (medic && blocked !== medic.seat && this.night.heals[city] != null) {
         healTarget = this.night.heals[city];
         healsApplied[city] = healTarget;
-        if (healTarget === doctor.seat) this.lastDoctorSelfNight[doctor.seat] = true;
-        else this.lastDoctorSelfNight[doctor.seat] = false;
-      } else if (doctor && blocked === doctor.seat) {
-        this.addLog(`${CITY_LABELS[city]}: доктор заблокирован.`);
-        this.lastDoctorSelfNight[doctor.seat] = false;
+        if (healTarget === medic.seat) this.lastDoctorSelfNight[medic.seat] = true;
+        else this.lastDoctorSelfNight[medic.seat] = false;
+      } else if (medic && blocked === medic.seat) {
+        this.addLog(`${CITY_LABELS[city]}: доктор-шериф заблокирован.`);
+        this.lastDoctorSelfNight[medic.seat] = false;
       }
 
       if (shotTarget != null && shotTarget !== healTarget) {
@@ -361,9 +347,9 @@ export class GameEngine {
         this.addLog(`Выстрел в ${CITY_LABELS[oppositeCity(city)]} был, но доктор спас.`);
       }
 
-      const sheriff = this.livingInCity(city).find((p) => p.role === ROLE.SHERIFF);
-      if (sheriff?.isHuman) {
-        if (blocked === sheriff.seat) {
+      const medicHuman = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR_SHERIFF);
+      if (medicHuman?.isHuman) {
+        if (blocked === medicHuman.seat) {
           this.sheriffLastResult = { blocked: true, city };
         } else if (this.night.sheriff[city] != null) {
           const t = this.playerBySeat(this.night.sheriff[city]);
@@ -386,9 +372,9 @@ export class GameEngine {
 
   _resolveMafiaShotForCity(city, blockedSeat) {
     const voters = this.livingInCity(city).filter((p) => this.isBlackRole(p.role));
-    const donSeat = this.donSeatByCity[city];
-    const don = this.playerBySeat(donSeat);
-    const donAlive = don?.alive;
+    const gfSeat = this.godfatherSeatByCity[city];
+    const gf = this.playerBySeat(gfSeat);
+    const gfAlive = gf?.alive;
 
     const tallies = {};
     for (const v of voters) {
@@ -405,13 +391,13 @@ export class GameEngine {
     const leaders = entries.filter(([, c]) => c === max);
     if (leaders.length === 1) return leaders[0][0];
 
-    if (!donAlive) {
-      this.addLog(`${CITY_LABELS[city]}: ничья на выстреле, Дон мёртв — тишина.`);
+    if (!gfAlive) {
+      this.addLog(`${CITY_LABELS[city]}: ничья на выстреле, крёстный отец мёртв — тишина.`);
       return null;
     }
 
-    const donVote = this.night.mafiaVotes[donSeat];
-    if (donVote != null) return donVote;
+    const gfVote = this.night.mafiaVotes[gfSeat];
+    if (gfVote != null) return gfVote;
     this.addLog(`${CITY_LABELS[city]}: ничья на выстреле — без выстрела.`);
     return null;
   }
@@ -477,8 +463,8 @@ export class GameEngine {
     }
     const t = this.playerBySeat(targetSeat);
     if (!t?.alive || t.city !== city) return { ok: false, error: 'Цель из вашего города' };
-    if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[city]) {
-      return { ok: false, error: 'В день 1 Дона выдвигать нельзя' };
+    if (this.dayNumber === 1 && targetSeat === this.godfatherSeatByCity[city]) {
+      return { ok: false, error: 'В день 1 крёстного отца выдвигать нельзя' };
     }
     this.nominations[city][seat] = targetSeat;
     return { ok: true };
@@ -653,11 +639,10 @@ export class GameEngine {
 
 function ROLE_LABELS_SHORT(role) {
   const map = {
-    don: 'Дон',
+    godfather: 'Крёстный',
     mafia: 'Мафия',
     prostitute: 'Путана',
-    doctor: 'Доктор',
-    sheriff: 'Шериф',
+    doctor_sheriff: 'Док/Шериф',
     civilian: 'Мирный',
   };
   return map[role] || role;

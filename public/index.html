@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Два стола — Север и Юг</title>
-    <link rel="stylesheet" href="/css/styles.css?v=4" />
+    <title>Два стола — Мафия vs Якудза</title>
+    <link rel="stylesheet" href="/css/styles.css?v=6" />
   </head>
-  <body>
+  <body class="versus-screen">
     <header class="top">
-      <h1>Два стола · Прототип</h1>
+      <h1>Итальянская мафия <span class="vs">VS</span> Японская якудза</h1>
       <p id="don-header" class="don-line"></p>
       <div class="phase-row">
         <span id="phase-label"></span>
@@ -20,15 +20,16 @@
     </header>
 
     <section id="lobby" class="lobby">
-      <h2>Два города · по 9 мест</h2>
-      <p>Выберите место в Севере или Юге. Остальные 17 — боты.</p>
+      <h2>Выберите место · 10 на клан</h2>
+      <p>Роли в каждой команде: 3 мафии, крёстный отец, путана, доктор-шериф, 4 мирных.</p>
       <div class="lobby-cities">
-        <div>
-          <h3 class="city-heading north">Север</h3>
+        <div class="team-panel team-italian">
+          <h3 class="city-heading">🇮🇹 Итальянская мафия</h3>
           <div id="seat-pick-north" class="seat-pick"></div>
         </div>
-        <div>
-          <h3 class="city-heading south">Юг</h3>
+        <div class="versus-badge">VS</div>
+        <div class="team-panel team-yakuza">
+          <h3 class="city-heading">🇯🇵 Японская якудза</h3>
           <div id="seat-pick-south" class="seat-pick"></div>
         </div>
       </div>
@@ -36,22 +37,29 @@
       <details class="rules-hint">
         <summary>Кратко о правилах</summary>
         <ul>
-          <li>В каждом городе: Дон (открыт), 3 мафии, путана, доктор, шериф, 2 мирных.</li>
-          <li>Ночью путана и визиты — свой город; выстрел чёрных — чужой город.</li>
-          <li>Активные роли ходят по 60 с; мирные спят.</li>
+          <li>Ночью: путаны → чёрные стреляют в чужой клан → доктор-шериф в своём.</li>
+          <li>Активные роли — по 60 с на ход; мирные спят.</li>
+          <li>На иконках видна роль (бейдж); крёстный отец открыт всем.</li>
         </ul>
       </details>
     </section>
 
     <main id="main-game" hidden>
+      <div class="versus-banner">
+        <span class="team-italian-banner">🇮🇹 Мафия</span>
+        <span class="vs-pill">VS</span>
+        <span class="team-yakuza-banner">Якудза 🇯🇵</span>
+      </div>
       <div class="layout dual-cities">
-        <section class="city-block">
-          <h2 class="city-heading north">Север</h2>
-          <div id="seats-north" class="seats-grid"></div>
+        <section class="city-block team-panel team-italian">
+          <h2 class="city-heading">🇮🇹 Итальянская мафия</h2>
+          <p class="team-sub">10 бойцов · синяя сторона</p>
+          <div id="seats-north" class="seats-grid icons-grid"></div>
         </section>
-        <section class="city-block">
-          <h2 class="city-heading south">Юг</h2>
-          <div id="seats-south" class="seats-grid"></div>
+        <section class="city-block team-panel team-yakuza">
+          <h2 class="city-heading">🇯🇵 Японская якудза</h2>
+          <p class="team-sub">10 бойцов · красная сторона</p>
+          <div id="seats-south" class="seats-grid icons-grid"></div>
         </section>
         <aside class="sidebar">
           <div id="role-card" class="card"></div>
@@ -71,6 +79,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=4"></script>
+    <script type="module" src="/js/app.js?v=6"></script>
   </body>
 </html>

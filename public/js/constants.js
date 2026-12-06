@@ -3,17 +3,32 @@ export const CITY = {
   SOUTH: 'south',
 };
 
+/** Север = итальянская мафия, Юг = якудза (два визуальных клана). */
+export const TEAM = {
+  [CITY.NORTH]: {
+    label: 'Итальянская мафия',
+    short: 'Мафия',
+    css: 'team-italian',
+    emblem: '🇮🇹',
+  },
+  [CITY.SOUTH]: {
+    label: 'Японская якудза',
+    short: 'Якудза',
+    css: 'team-yakuza',
+    emblem: '🇯🇵',
+  },
+};
+
 export const CITY_LABELS = {
-  [CITY.NORTH]: 'Север',
-  [CITY.SOUTH]: 'Юг',
+  [CITY.NORTH]: TEAM[CITY.NORTH].label,
+  [CITY.SOUTH]: TEAM[CITY.SOUTH].label,
 };
 
 export const ROLE = {
-  DON: 'don',
+  GODFATHER: 'godfather',
   MAFIA: 'mafia',
   PROSTITUTE: 'prostitute',
-  DOCTOR: 'doctor',
-  SHERIFF: 'sheriff',
+  DOCTOR_SHERIFF: 'doctor_sheriff',
   CIVILIAN: 'civilian',
 };
 
@@ -23,29 +38,34 @@ export const SIDE = {
 };
 
 export const roleSide = (role) =>
-  role === ROLE.DON || role === ROLE.MAFIA ? SIDE.BLACK : SIDE.RED;
+  role === ROLE.GODFATHER || role === ROLE.MAFIA ? SIDE.BLACK : SIDE.RED;
 
 export const ROLE_LABELS = {
-  [ROLE.DON]: 'Дон',
+  [ROLE.GODFATHER]: 'Крёстный отец',
   [ROLE.MAFIA]: 'Мафия',
   [ROLE.PROSTITUTE]: 'Путана',
-  [ROLE.DOCTOR]: 'Доктор',
-  [ROLE.SHERIFF]: 'Шериф',
+  [ROLE.DOCTOR_SHERIFF]: 'Доктор-шериф',
+  [ROLE.CIVILIAN]: 'Мирный',
+};
+
+/** Короткая подпись на иконке игрока. */
+export const ROLE_BADGE = {
+  [ROLE.GODFATHER]: 'Крёстный',
+  [ROLE.MAFIA]: 'Мафия',
+  [ROLE.PROSTITUTE]: 'Путана',
+  [ROLE.DOCTOR_SHERIFF]: 'Док/Шериф',
   [ROLE.CIVILIAN]: 'Мирный',
 };
 
 export const ROLE_HELP = {
-  [ROLE.DON]:
-    'Чёрные. Имя видно всем. При ничьей на выстреле вашего города решает ваш выбор. Ночью стреляете в город противника.',
-  [ROLE.MAFIA]:
-    'Чёрные. Голосуете за цель в чужом городе вместе с Доном. Знаете своих чёрных в городе.',
+  [ROLE.GODFATHER]:
+    'Чёрные. Имя видно всем. Решающий голос выстрела в чужой клан. Блок крёстного отменяет выстрел команды.',
+  [ROLE.MAFIA]: 'Чёрные. Выстрел в клан противника. Знаете своих.',
   [ROLE.PROSTITUTE]:
-    'Красные. Просыпаетесь первой. Блокируете одного в своём городе (не себя). Блок Дона отменяет выстрел города.',
-  [ROLE.DOCTOR]:
-    'Красные. Лечите одного в своём городе; себя — но не две ночи подряд. Заблокированы — не лечите.',
-  [ROLE.SHERIFF]:
-    'Красные. Проверяете цвет одного в своём городе. Дон — чёрный. Блок — без ответа.',
-  [ROLE.CIVILIAN]: 'Красные. Ночью спите. Днём ищите чёрных в своём городе.',
+    'Красные. Первыми просыпаетесь. Блок в своём клане (не себя).',
+  [ROLE.DOCTOR_SHERIFF]:
+    'Красные. Один ход: лечите и проверяете цвет игрока своего клана (одна цель). Себя не две ночи подряд.',
+  [ROLE.CIVILIAN]: 'Красные. Ночью спите.',
 };
 
 export const PHASE = {
@@ -74,7 +94,6 @@ export const PHASE_LABELS = {
 
 export const NIGHT_TURN_SECONDS = 60;
 
-/** Дневные фазы (оба города синхронно). */
 export const PHASE_DURATIONS = {
   [PHASE.DAWN]: 10,
   [PHASE.TEAM_TALK]: 120,
@@ -84,8 +103,8 @@ export const PHASE_DURATIONS = {
   [PHASE.DAY_RESULT]: 10,
 };
 
-export const PLAYERS_PER_CITY = 9;
-export const TOTAL_PLAYERS = 18;
+export const PLAYERS_PER_CITY = 10;
+export const TOTAL_PLAYERS = 20;
 
 export const TOKEN_START = 3;
 export const TOKEN_MORNING_BONUS = 1;
@@ -110,4 +129,6 @@ export const BOT_NAMES = [
   'Семён',
   'Таня',
   'Ульяна',
+  'Федор',
+  'Харитон',
 ];

@@ -307,3 +307,130 @@ button.selected {
 .seat-card.selected {
   outline: 2px solid var(--accent);
 }
+
+.versus-screen .vs,
+.vs-pill {
+  color: #ff6b6b;
+  font-weight: 800;
+}
+
+.versus-banner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+}
+
+.team-italian-banner {
+  color: #74c0fc;
+}
+
+.team-yakuza-banner {
+  color: #ffa94d;
+}
+
+.team-panel.team-italian {
+  background: linear-gradient(145deg, #1a2438 0%, #12201a 100%);
+  border: 1px solid #3d5a80;
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+
+.team-panel.team-yakuza {
+  background: linear-gradient(145deg, #2a1a1a 0%, #281820 100%);
+  border: 1px solid #8b3a3a;
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+
+.team-sub {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.versus-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.25rem;
+  color: #ff6b6b;
+}
+
+.icons-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 700px) {
+  .icons-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+.player-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.6rem 0.35rem;
+  min-height: 130px;
+}
+
+.icon-avatar {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.role-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  background: #2d3748;
+  color: #e8ecf1;
+  max-width: 100%;
+  text-align: center;
+}
+
+.role-badge.role-godfather {
+  background: #ffd43b;
+  color: #1a1a1a;
+}
+
+.role-badge.role-mafia {
+  background: #212529;
+  color: #f8f9fa;
+  border: 1px solid #495057;
+}
+
+.role-badge.role-prostitute {
+  background: #ae3ec9;
+  color: #fff;
+}
+
+.role-badge.role-doctor_sheriff {
+  background: #2f9e44;
+  color: #fff;
+}
+
+.role-badge.role-civilian {
+  background: #495057;
+  color: #dee2e6;
+}
+
+.player-icon.team-italian .seat-name {
+  color: #a5d8ff;
+}
+
+.player-icon.team-yakuza .seat-name {
+  color: #ffc9a8;
+}
+
+.player-icon.godfather .icon-avatar {
+  filter: drop-shadow(0 0 6px gold);
+}

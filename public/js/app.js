@@ -1,6 +1,8 @@
 import {
   CITY,
   CITY_LABELS,
+  TEAM,
+  ROLE_BADGE,
   ROLE,
   ROLE_LABELS,
   ROLE_HELP,
@@ -202,14 +204,14 @@ function render() {
   document.getElementById('main-game').hidden = false;
   el.gameOver.hidden = engine.phase !== PHASE.GAME_OVER;
 
-  const donN = engine.playerBySeat(engine.donSeatByCity[CITY.NORTH]);
-  const donS = engine.playerBySeat(engine.donSeatByCity[CITY.SOUTH]);
+  const gfN = engine.playerBySeat(engine.godfatherSeatByCity[CITY.NORTH]);
+  const gfS = engine.playerBySeat(engine.godfatherSeatByCity[CITY.SOUTH]);
 
   el.phase.textContent = `${PHASE_LABELS[engine.phase]} · День ${engine.dayNumber}`;
-  el.donHeader.textContent = `Доны: ${CITY_LABELS[CITY.NORTH]} — ${donN?.name ?? '—'}; ${CITY_LABELS[CITY.SOUTH]} — ${donS?.name ?? '—'}`;
+  el.donHeader.textContent = `Крёстные: ${TEAM[CITY.NORTH].emblem} ${gfN?.name ?? '—'} · ${TEAM[CITY.SOUTH].emblem} ${gfS?.name ?? '—'}`;
   el.counts.textContent = [
-    `${CITY_LABELS[CITY.NORTH]}: чёрн ${engine.livingBlackCount(CITY.NORTH)} / красн ${engine.livingRedCount(CITY.NORTH)}`,
-    `${CITY_LABELS[CITY.SOUTH]}: чёрн ${engine.livingBlackCount(CITY.SOUTH)} / красн ${engine.livingRedCount(CITY.SOUTH)}`,
+    `${TEAM[CITY.NORTH].short}: чёрн ${engine.livingBlackCount(CITY.NORTH)} / красн ${engine.livingRedCount(CITY.NORTH)}`,
+    `${TEAM[CITY.SOUTH].short}: чёрн ${engine.livingBlackCount(CITY.SOUTH)} / красн ${engine.livingRedCount(CITY.SOUTH)}`,
   ].join(' · ');
 
   renderCityGrid(CITY.NORTH, el.seatsNorth);
@@ -263,14 +265,14 @@ function renderTimers() {
       const actionLabel = {
         prostitute: 'блок',
         mafia: 'выстрел',
-        doctor: 'лечение',
-        sheriff: 'проверка',
+        doctor_sheriff: 'лечение + проверка',
       }[turn.action];
       el.nightTurn.textContent = `Ход: ${actor?.name} (${CITY_LABELS[actor?.city]}, ${actionLabel})`;
       const turnKey = `${engine.nightTurnIndex}:${turn.seat}`;
       if (turnKey !== lastNightTurnKey) {
         lastNightTurnKey = turnKey;
         phaseEndsAt = 0;
+        botNightHandledKey = '';
       }
       if (!phaseEndsAt || phaseEndsAt < Date.now()) {
         startCountdown(Date.now() + NIGHT_TURN_SECONDS * 1000, onNightTurnTimeout);
@@ -294,32 +296,49 @@ function renderTimers() {
   }
 }
 
+function roleBadgeText(p) {
+  return ROLE_BADGE[p.role] || ROLE_LABELS[p.role];
+}
+
+function avatarGlyph(city, role) {
+  if (city === CITY.NORTH) {
+    if (role === ROLE.GODFATHER) return '🎩';
+    if (role === ROLE.MAFIA) return '🔫';
+    return '👔';
+  }
+  if (role === ROLE.GODFATHER) return '👺';
+  if (role === ROLE.MAFIA) return '⚔️';
+  return '🥋';
+}
+
 function renderCityGrid(city, container) {
   container.innerHTML = '';
+  const team = TEAM[city];
   for (const p of engine.playersInCity(city)) {
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'seat-card';
-    card.classList.add(city === CITY.NORTH ? 'city-north' : 'city-south');
+    card.className = `seat-card player-icon ${team.css}`;
     if (!p.alive) card.classList.add('dead');
     if (p.seat === engine.humanSeat) card.classList.add('you');
-    if (p.role === ROLE.DON) card.classList.add('don');
+    if (p.role === ROLE.GODFATHER) card.classList.add('godfather');
 
     const turn = engine.currentNightTurn();
     if (turn?.seat === p.seat) card.classList.add('night-active');
 
-    const vis = engine.visibleRoleFor(p.seat, engine.humanSeat);
-    const roleText = vis ? ROLE_LABELS[vis] : '???';
+    const badge = roleBadgeText(p);
+    const avatar = avatarGlyph(city, p.role);
     let chair = '';
     if (p.chairRentedBy != null) {
       const buyer = engine.playerBySeat(p.chairRentedBy);
-      chair = `<span class="chair-tag">${buyer?.name} на стуле</span>`;
+      chair = `<span class="chair-tag">стул: ${buyer?.name}</span>`;
     }
 
     card.innerHTML = `
-      <span class="seat-num">${p.seat % PLAYERS_PER_CITY + 1}</span>
-      <span class="seat-name">${p.name}${p.role === ROLE.DON ? ' ★' : ''}</span>
-      <span class="seat-meta">${p.alive ? 'жив' : 'мёртв'} · ${roleText}</span>
+      <div class="icon-avatar" aria-hidden="true">${avatar}</div>
+      <span class="role-badge role-${p.role}">${badge}</span>
+      <span class="seat-num">#${p.seat % PLAYERS_PER_CITY + 1}</span>
+      <span class="seat-name">${p.name}${p.role === ROLE.GODFATHER ? ' ★' : ''}</span>
+      <span class="seat-meta">${p.alive ? 'в игре' : 'выбыл'}</span>
       <span class="tokens">${p.alive ? `🪙 ${p.tokens}` : ''}</span>
       ${chair}
     `;
@@ -353,7 +372,7 @@ function renderRoleCard() {
   const h = human();
   if (!h) return;
   el.roleCard.innerHTML = `
-    <h3>Ваш город: ${CITY_LABELS[h.city]}</h3>
+    <h3>${TEAM[h.city].emblem} ${TEAM[h.city].label}</h3>
     <p><strong>${ROLE_LABELS[h.role]}</strong> — ${ROLE_HELP[h.role]}</p>
     <p class="tokens-line">Жетоны: ${h.tokens}</p>
   `;
@@ -361,7 +380,7 @@ function renderRoleCard() {
 
 function renderSheriff() {
   const h = human();
-  if (!h || h.role !== ROLE.SHERIFF) {
+  if (!h || h.role !== ROLE.DOCTOR_SHERIFF) {
     el.sheriffBox.hidden = true;
     return;
   }
@@ -379,9 +398,9 @@ function renderGameOver() {
   const cw = hc ? engine.cityWinner[hc] : null;
   const teamWin =
     cw === SIDE.RED
-      ? `Красные очистили ${CITY_LABELS[hc]}!`
+      ? `Красные очистили ${TEAM[hc].label}!`
       : cw === SIDE.BLACK
-        ? `Чёрные взяли перевес в ${CITY_LABELS[hc]}!`
+        ? `Чёрные взяли перевес: ${TEAM[hc].label}!`
         : 'Партия окончена.';
   document.getElementById('game-over-text').innerHTML = `
     <p class="big">${teamWin}</p>
@@ -402,13 +421,10 @@ function validTargetsForHuman() {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
     return engine.livingInCity(other);
   }
-  if (turn.action === 'doctor') {
+  if (turn.action === 'doctor_sheriff') {
     const pool = engine.livingInCity(h.city);
     if (engine.lastDoctorSelfNight[h.seat]) return pool.filter((p) => p.seat !== h.seat);
     return pool;
-  }
-  if (turn.action === 'sheriff') {
-    return engine.livingInCity(h.city).filter((p) => p.seat !== h.seat);
   }
   return [];
 }
@@ -430,10 +446,9 @@ function renderPanel() {
       return;
     }
     const hint = {
-      prostitute: 'Клик по карточке в своём городе — блок.',
-      mafia: 'Клик по карточке в городе противника — выстрел.',
-      doctor: 'Клик по карточке в своём городе — лечение.',
-      sheriff: 'Клик по карточке в своём городе — проверка.',
+      prostitute: 'Клик по своему клану — блок.',
+      mafia: 'Клик по клану противника — выстрел.',
+      doctor_sheriff: 'Клик по своему клану — лечение и проверка цвета.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint}</p>`;
     if (selectedTarget != null) {
@@ -446,8 +461,7 @@ function renderPanel() {
         let res;
         if (turn.action === 'prostitute') res = engine.submitProstitute(h.seat, selectedTarget);
         else if (turn.action === 'mafia') res = engine.submitMafiaVote(h.seat, selectedTarget);
-        else if (turn.action === 'doctor') res = engine.submitDoctor(h.seat, selectedTarget);
-        else if (turn.action === 'sheriff') res = engine.submitSheriff(h.seat, selectedTarget);
+        else if (turn.action === 'doctor_sheriff') res = engine.submitDoctorSheriff(h.seat, selectedTarget);
         if (res && !res.ok) alert(res.error);
         else {
           selectedTarget = null;
@@ -494,7 +508,7 @@ function renderPanel() {
     const wrap = document.createElement('div');
     wrap.className = 'target-grid';
     const pool = engine.livingInCity(city).filter(
-      (p) => engine.dayNumber !== 1 || p.seat !== engine.donSeatByCity[city],
+      (p) => engine.dayNumber !== 1 || p.seat !== engine.godfatherSeatByCity[city],
     );
     for (const p of pool) {
       const btn = document.createElement('button');
