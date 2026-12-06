@@ -57,7 +57,7 @@ export function botNominate(engine, seat) {
   if (!p?.alive || p.isHuman) return;
   const city = p.city;
   if (engine.cityWinner[city]) return;
-  const targets = engine.livingInCity(city).filter((t) => t.seat !== seat);
+  const targets = engine.livingInCity(city).filter((t) => t.seat !== seat && !engine.isDonImmune(t.seat));
   let pool = targets;
   if (engine.dayNumber === 1) {
     pool = targets.filter((t) => t.seat !== engine.donSeatByCity[city]);
