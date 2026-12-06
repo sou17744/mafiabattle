@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=16';
-import { GameEngine } from './game-engine.js?v=16';
+} from './constants.js?v=17';
+import { GameEngine } from './game-engine.js?v=17';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=16';
+} from './bots.js?v=17';
 
 const engine = new GameEngine();
 
@@ -279,7 +279,7 @@ function nightPromptCopy(turn) {
     case 'sheriff':
       return {
         who: `Шериф · ${team}`,
-        task: `Выберите одного игрока в команде противника — узнаете: мафия или нет. ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Клик по одной иконке чужой команды — ответ: мафия или нет (одна проверка за ночь). ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'mafia':
       return {
@@ -515,7 +515,7 @@ function validTargetsForHuman() {
   }
   if (turn.action === 'sheriff') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return engine.livingInCity(other);
+    return engine.livingInCity(other).filter((p) => engine.canSheriffCheckTarget(h.seat, p.seat));
   }
   return [];
 }
@@ -540,7 +540,7 @@ function renderPanel() {
       prostitute: 'Клик по любому живому. Обычный визит — роль цели; чужая путана — роль её гостя этой ночи.',
       mafia: 'Клик по клану противника — выстрел.',
       doctor: 'Клик по союзнику своего клана — лечение от выстрела (с учётом лимитов).',
-      sheriff: 'Клик по клану противника — мафия или нет.',
+      sheriff: 'Клик по одной иконке соперника — личный ответ: мафия / не мафия.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint}</p>`;
     if (selectedTarget != null) {
@@ -662,6 +662,10 @@ function formatDawnSummary() {
   const h = human();
   if (h?.role === ROLE.PROSTITUTE && engine.prostituteLastResult) {
     parts.push(`Ваш итог: ${formatProstitutePrivateLine(engine.prostituteLastResult)}.`);
+  }
+  if (h?.role === ROLE.SHERIFF && engine.sheriffLastResult) {
+    const r = engine.sheriffLastResult;
+    parts.push(`Ваша проверка: ${r.name} — ${r.mafia ? 'мафия' : 'не мафия'}.`);
   }
   return parts.join(' ');
 }

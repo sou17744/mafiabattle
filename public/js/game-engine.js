@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=16';
+} from './constants.js?v=17';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -302,13 +302,35 @@ export class GameEngine {
     return { ok: true };
   }
 
+  /** Дон и мафия считаются «мафией» для проверки шерифа — см. docs/night-algorithms.ru.md */
+  isMafiaAlignment(role) {
+    return role === ROLE.DON || role === ROLE.MAFIA;
+  }
+
+  canSheriffCheckTarget(sheriffSeat, targetSeat) {
+    const sheriff = this.playerBySeat(sheriffSeat);
+    const t = this.playerBySeat(targetSeat);
+    if (!sheriff || sheriff.role !== ROLE.SHERIFF || !t?.alive) return false;
+    return t.city !== sheriff.city;
+  }
+
+  _buildSheriffCheckResult(sheriffCity, target) {
+    const mafia = this.isMafiaAlignment(target.role);
+    return {
+      seat: target.seat,
+      name: target.name,
+      mafia,
+      city: sheriffCity,
+    };
+  }
+
   submitSheriff(seat, targetSeat) {
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.SHERIFF) return { ok: false, error: 'Не ваша роль' };
-    const t = this.playerBySeat(targetSeat);
-    if (!t?.alive) return { ok: false, error: 'Цель мертва' };
-    if (t.city === p.city) return { ok: false, error: 'Проверяйте клан противника' };
+    if (!this.canSheriffCheckTarget(seat, targetSeat)) {
+      return { ok: false, error: 'Выберите живого игрока противоположной команды' };
+    }
     this.night.sheriff[p.city] = targetSeat;
     this._completeNightTurn(seat);
     return { ok: true };
@@ -391,10 +413,7 @@ export class GameEngine {
       const sheriff = this.livingInCity(city).find((p) => p.role === ROLE.SHERIFF);
       if (sheriff?.isHuman && this.night.sheriff[city] != null) {
         const t = this.playerBySeat(this.night.sheriff[city]);
-        if (t?.alive) {
-          const mafia = t.role === ROLE.MAFIA || t.role === ROLE.DON;
-          this.sheriffLastResult = { seat: t.seat, name: t.name, mafia, city };
-        }
+        if (t?.alive) this.sheriffLastResult = this._buildSheriffCheckResult(city, t);
       }
     }
 
