@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=20';
-import { GameEngine } from './game-engine.js?v=20';
+} from './constants.js?v=21';
+import { GameEngine } from './game-engine.js?v=21';
 import {
   runBotForCurrentNightTurn,
   runMafiaUnanimousBots,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=20';
+} from './bots.js?v=21';
 
 const engine = new GameEngine();
 
@@ -32,6 +32,7 @@ let selectedTarget = null;
 let lastNightTurnKey = '';
 let botNightHandledKey = '';
 let lastRenderedPhase = '';
+let lastNightHintKey = '';
 
 const el = {
   phase: document.getElementById('phase-label'),
@@ -55,6 +56,7 @@ const el = {
   nightPromptWho: document.getElementById('night-prompt-who'),
   nightPromptTask: document.getElementById('night-prompt-task'),
   nightPromptTimer: document.getElementById('night-prompt-timer'),
+  nightHintPopup: document.getElementById('night-hint-popup'),
 };
 
 function human() {
@@ -145,6 +147,7 @@ function resetToLobby() {
   selectedTarget = null;
   botNightHandledKey = '';
   lastRenderedPhase = '';
+  lastNightHintKey = '';
   engine.reset();
 
   el.gameOver.hidden = true;
@@ -231,6 +234,7 @@ function render() {
   renderPanel();
   renderGameOver();
   renderNightPrompt();
+  renderNightHintPopup();
   renderTimers();
 
   if (engine.phase === PHASE.NIGHT) {
@@ -258,10 +262,12 @@ function maybeRunNightBot() {
   const key = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
   if (key === botNightHandledKey) return;
   if (turn.action === 'mafia_unanimous') {
+    if (humanWaitingOnMafiaVote()) return;
     botNightHandledKey = key;
     setTimeout(() => {
       if (engine.phase !== PHASE.NIGHT) return;
       if (engine.currentNightTurn()?.action !== 'mafia_unanimous') return;
+      if (humanWaitingOnMafiaVote()) return;
       runMafiaUnanimousBots(engine);
       render();
     }, 350);
@@ -317,6 +323,80 @@ function nightPromptCopy(turn) {
   }
 }
 
+/** Игрок-человек сейчас должен совершить ночное действие (таймер 60 с). */
+function humanNightActionActive() {
+  const h = human();
+  if (!h?.alive || engine.phase !== PHASE.NIGHT) return false;
+  const turn = engine.currentNightTurn();
+  if (!turn) return false;
+  if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') return false;
+  if (turn.action === 'mafia_unanimous') {
+    return h.role === ROLE.MAFIA && h.city === turn.city && engine.canActNight(h.seat);
+  }
+  return engine.isCurrentNightActor(h.seat) && engine.canActNight(h.seat);
+}
+
+function humanWaitingOnMafiaVote() {
+  const h = human();
+  const turn = engine.currentNightTurn();
+  return Boolean(
+    humanNightActionActive() && h?.role === ROLE.MAFIA && turn?.action === 'mafia_unanimous',
+  );
+}
+
+function nightTurnDurationSeconds() {
+  const turn = engine.currentNightTurn();
+  if (!turn) return NIGHT_TURN_SECONDS;
+  if (humanNightActionActive()) return NIGHT_TURN_SECONDS;
+  if (turn.action === 'mafia_unanimous') return MAFIA_VOTE_SECONDS;
+  return NIGHT_TURN_SECONDS;
+}
+
+function humanNightHintText() {
+  if (!humanNightActionActive()) return null;
+  const h = human();
+  if (!h) return null;
+  const turn = engine.currentNightTurn();
+  if (turn?.action === 'mafia_unanimous' && h.role === ROLE.MAFIA) {
+    return 'Мафия: выберите цель';
+  }
+  switch (h.role) {
+    case ROLE.PROSTITUTE:
+      return 'Путана: кого посетить';
+    case ROLE.DOCTOR:
+      return 'Доктор: кого лечить';
+    case ROLE.SHERIFF:
+      return 'Шериф: кого проверить';
+    case ROLE.MAFIA:
+      return 'Мафия: выберите цель';
+    default:
+      return null;
+  }
+}
+
+function renderNightHintPopup() {
+  const popup = el.nightHintPopup;
+  if (!popup) return;
+  if (engine.phase !== PHASE.NIGHT) {
+    popup.hidden = true;
+    return;
+  }
+  const text = humanNightHintText();
+  if (!text) {
+    popup.hidden = true;
+    return;
+  }
+  const key = `${engine.nightTurnIndex}:${engine.currentNightTurn()?.action}:${text}`;
+  popup.textContent = text;
+  popup.hidden = false;
+  if (key !== lastNightHintKey) {
+    lastNightHintKey = key;
+    popup.classList.remove('night-hint-popup--show');
+    void popup.offsetWidth;
+    popup.classList.add('night-hint-popup--show');
+  }
+}
+
 function renderNightPrompt() {
   if (!el.nightPrompt) return;
   if (engine.phase !== PHASE.NIGHT) {
@@ -359,7 +439,7 @@ function renderTimers() {
         phaseEndsAt = 0;
         botNightHandledKey = '';
       }
-      const nightSec = turn.action === 'mafia_unanimous' ? MAFIA_VOTE_SECONDS : NIGHT_TURN_SECONDS;
+      const nightSec = nightTurnDurationSeconds();
       if (!phaseEndsAt || phaseEndsAt < Date.now()) {
         startCountdown(Date.now() + nightSec * 1000, onNightTurnTimeout);
       }
@@ -460,10 +540,10 @@ function canPickTarget(seat) {
   const turn = engine.currentNightTurn();
   if (turn?.action === 'mafia_unanimous') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-  return (
-    engine.playerBySeat(seat)?.city === other &&
-    validTargetsForHuman().some((p) => p.seat === seat)
-  );
+    return (
+      engine.playerBySeat(seat)?.city === other &&
+      validTargetsForHuman().some((p) => p.seat === seat)
+    );
   }
   return validTargetsForHuman().some((p) => p.seat === seat);
 }
