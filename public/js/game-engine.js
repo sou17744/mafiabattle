@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=18';
+} from './constants.js?v=19';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -111,6 +111,24 @@ export class GameEngine {
 
   isBlackRole(role) {
     return roleSide(role) === SIDE.BLACK;
+  }
+
+  livingMafiaCount(city) {
+    return this.livingInCity(city).filter((p) => p.role === ROLE.MAFIA).length;
+  }
+
+  /** Пока живы мафии команды — Дон неуязвим (docs/night-algorithms.ru.md). */
+  isDonImmune(seat) {
+    const p = this.playerBySeat(seat);
+    if (!p?.alive || p.role !== ROLE.DON) return false;
+    return this.livingMafiaCount(p.city) > 0;
+  }
+
+  canMafiaShootTarget(_shooterSeat, targetSeat) {
+    const t = this.playerBySeat(targetSeat);
+    if (!t?.alive) return false;
+    if (this.isDonImmune(targetSeat)) return false;
+    return true;
   }
 
   startGame(humanSeat) {
@@ -261,6 +279,9 @@ export class GameEngine {
     const t = this.playerBySeat(targetSeat);
     if (!t?.alive) return { ok: false, error: 'Цель мертва' };
     if (t.city === p.city) return { ok: false, error: 'Стреляйте в чужой клан' };
+    if (!this.canMafiaShootTarget(seat, targetSeat)) {
+      return { ok: false, error: 'Дон неуязвим, пока живы мафии его команды' };
+    }
     this.night.mafiaVotes[seat] = targetSeat;
     this._completeNightTurn(seat);
     return { ok: true };
@@ -417,6 +438,12 @@ export class GameEngine {
       if (healByTarget.has(targetSeat)) continue;
       const dead = this.playerBySeat(targetSeat);
       if (!dead?.alive) continue;
+      if (this.isDonImmune(targetSeat)) {
+        this.addLog(
+          `Выстрел не убивает ${dead.name}: Дон ${CITY_LABELS[dead.city]} неуязвим, пока живы мафии команды.`,
+        );
+        continue;
+      }
       dead.alive = false;
       this.dawnDeaths.push({
         seat: targetSeat,
@@ -555,6 +582,9 @@ export class GameEngine {
     }
     const t = this.playerBySeat(targetSeat);
     if (!t?.alive || t.city !== city) return { ok: false, error: 'Цель из вашего города' };
+    if (this.isDonImmune(targetSeat)) {
+      return { ok: false, error: 'Дона нельзя выдвигать, пока живы мафии его команды' };
+    }
     if (this.dayNumber === 1 && targetSeat === this.donSeatByCity[city]) {
       return { ok: false, error: 'В день 1 Дона выдвигать нельзя' };
     }
@@ -598,6 +628,9 @@ export class GameEngine {
       if (!nominees.has(targetSeat) && nominees.size > 0) {
         return { ok: false, error: 'Только за кандидатов' };
       }
+      if (this.isDonImmune(targetSeat)) {
+        return { ok: false, error: 'Дона нельзя казнить, пока живы мафии его команды' };
+      }
     }
     this.lynchVotes[city][seat] = targetSeat;
     return { ok: true };
@@ -627,6 +660,10 @@ export class GameEngine {
     }
     const seat = Number(leaders[0][0]);
     const dead = this.playerBySeat(seat);
+    if (this.isDonImmune(seat)) {
+      this.addLog(`${CITY_LABELS[city]}: Дон ${dead.name} неуязвим — казни нет.`);
+      return;
+    }
     dead.alive = false;
     this.lynchTargets[city] = { seat, name: dead.name, role: dead.role };
     this.addLog(`(${CITY_LABELS[city]}) казнён ${dead.name} (${ROLE_LABELS_SHORT(dead.role)}).`);

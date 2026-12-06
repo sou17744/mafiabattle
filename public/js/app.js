@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=18';
-import { GameEngine } from './game-engine.js?v=18';
+} from './constants.js?v=19';
+import { GameEngine } from './game-engine.js?v=19';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=18';
+} from './bots.js?v=19';
 
 const engine = new GameEngine();
 
@@ -508,7 +508,7 @@ function validTargetsForHuman() {
   }
   if (turn.action === 'mafia') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
-    return engine.livingInCity(other);
+    return engine.livingInCity(other).filter((p) => engine.canMafiaShootTarget(h.seat, p.seat));
   }
   if (turn.action === 'doctor') {
     return engine.livingInCity(h.city).filter((p) => engine.canDoctorHealTarget(h.seat, p.seat));
@@ -582,7 +582,9 @@ function renderPanel() {
     const wrap = document.createElement('div');
     wrap.className = 'target-grid';
     const pool = engine.livingInCity(city).filter(
-      (p) => engine.dayNumber !== 1 || p.seat !== engine.donSeatByCity[city],
+      (p) =>
+        !engine.isDonImmune(p.seat) &&
+        (engine.dayNumber !== 1 || p.seat !== engine.donSeatByCity[city]),
     );
     for (const p of pool) {
       const btn = document.createElement('button');

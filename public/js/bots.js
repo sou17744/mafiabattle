@@ -1,4 +1,4 @@
-import { ROLE, CITY } from './constants.js?v=18';
+import { ROLE, CITY } from './constants.js?v=19';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -22,7 +22,9 @@ export function botNightTurn(engine, turn) {
       break;
     }
     case 'mafia': {
-      const targets = engine.livingInCity(oppositeCity(p.city));
+      const targets = engine
+        .livingInCity(oppositeCity(p.city))
+        .filter((t) => engine.canMafiaShootTarget(seat, t.seat));
       if (targets.length) engine.submitMafiaVote(seat, pickRandom(targets).seat);
       else engine.skipCurrentNightTurn();
       break;

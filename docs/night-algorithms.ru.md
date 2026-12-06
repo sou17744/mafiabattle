@@ -39,6 +39,7 @@
   - ничья → решает голос **Дона** (если Дон жив и голосовал);
   - иначе выстрела **нет**.
 - **Публично:** в итоге ночи — **кто погиб** от выстрелов (если доктор не спас).
+- **Неуязвимость Дона:** Дона своей команды можно убить **только после того**, как мертвы **все три мафии** этой команды; **пока жив хотя бы один мафиози** команды Дона, Дон **неуязвим** к ночным выстрелам и к **дневной казни** (выдвижение и голос против него запрещены, попавший под выстрел Дон не погибает).
 
 Чёрные **знают** роли своих чёрных в клане (как в прототипе).
 
@@ -88,4 +89,4 @@
 
 ## Связь с кодом
 
-Реализация: `public/js/game-engine.js` (`_startNightQueue`, `submitProstitute`, `submitMafiaVote`, `submitDoctor`, `canDoctorHealTarget`, `canSheriffCheckTarget`, `isMafiaAlignment`, `submitSheriff`, `resolveNight`, `_logNightSummary`).
+Реализация: `public/js/game-engine.js` (`_startNightQueue`, `submitProstitute`, `submitMafiaVote`, `canMafiaShootTarget`, `isDonImmune`, `submitDoctor`, `canDoctorHealTarget`, `canSheriffCheckTarget`, `isMafiaAlignment`, `submitSheriff`, `resolveNight`, `_logNightSummary`, `nominate`, `castLynchVote`, `resolveLynchForCity`).
