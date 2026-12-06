@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=17';
-import { GameEngine } from './game-engine.js?v=17';
+} from './constants.js?v=18';
+import { GameEngine } from './game-engine.js?v=18';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=17';
+} from './bots.js?v=18';
 
 const engine = new GameEngine();
 

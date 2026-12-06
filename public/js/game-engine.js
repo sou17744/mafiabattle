@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=17';
+} from './constants.js?v=18';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -275,7 +275,7 @@ export class GameEngine {
     if (targetSeat === doctorSeat && this.doctorSelfHealedEver[doctorSeat]) return false;
     const byTarget = this.doctorHealNightByTarget[doctorSeat];
     const lastNight = byTarget?.[targetSeat];
-    if (lastNight != null && this.dayNumber - lastNight < 3) return false;
+    if (lastNight != null && this.dayNumber - lastNight === 1) return false;
     return true;
   }
 
@@ -290,12 +290,8 @@ export class GameEngine {
       return { ok: false, error: 'Себя можно лечить не более одного раза за игру' };
     }
     const lastNight = this.doctorHealNightByTarget[seat]?.[targetSeat];
-    if (lastNight != null && this.dayNumber - lastNight < 3) {
-      return {
-        ok: false,
-        error:
-          'Этого союзника нельзя лечить: две ночи подряд запрещены, и нельзя снова через одну ночь после прошлого лечения',
-      };
+    if (lastNight != null && this.dayNumber - lastNight === 1) {
+      return { ok: false, error: 'Этого союзника нельзя лечить две ночи подряд' };
     }
     this.night.heals[p.city] = targetSeat;
     this._completeNightTurn(seat);
