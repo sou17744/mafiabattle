@@ -49,6 +49,10 @@ const el = {
   startBtn: document.getElementById('start-btn'),
   skipBtn: document.getElementById('skip-phase-btn'),
   rematchBtn: document.getElementById('rematch-btn'),
+  nightPrompt: document.getElementById('night-prompt'),
+  nightPromptWho: document.getElementById('night-prompt-who'),
+  nightPromptTask: document.getElementById('night-prompt-task'),
+  nightPromptTimer: document.getElementById('night-prompt-timer'),
 };
 
 function human() {
@@ -65,7 +69,9 @@ function startCountdown(untilMs, onEnd) {
   phaseEndsAt = untilMs;
   const tick = () => {
     const left = Math.max(0, Math.ceil((phaseEndsAt - Date.now()) / 1000));
-    el.timer.textContent = `${left} с`;
+    const label = `${left} с`;
+    el.timer.textContent = label;
+    if (el.nightPromptTimer) el.nightPromptTimer.textContent = label;
     if (left <= 0) {
       clearTimer();
       onEnd();
@@ -221,6 +227,7 @@ function render() {
   renderSheriff();
   renderPanel();
   renderGameOver();
+  renderNightPrompt();
   renderTimers();
 
   if (engine.phase === PHASE.NIGHT) maybeRunNightBot();
@@ -257,18 +264,63 @@ function maybeRunNightBot() {
   }, 350);
 }
 
+function nightPromptCopy(turn) {
+  const actor = engine.playerBySeat(turn.seat);
+  if (!actor) return { who: '', task: '' };
+  const team = TEAM[actor.city].label;
+  switch (turn.action) {
+    case 'prostitute':
+      return {
+        who: `Путана · ${team}`,
+        task: 'Выберите игрока своей команды — блок на эту ночь (клик по карточке, затем подтвердите).',
+      };
+    case 'doctor':
+      return {
+        who: `Доктор · ${team}`,
+        task: 'Выберите, кого лечить в своей команде.',
+      };
+    case 'sheriff':
+      return {
+        who: `Шериф · ${team}`,
+        task: 'Выберите одного игрока в команде противника — узнаете: мафия или нет.',
+      };
+    case 'mafia':
+      return {
+        who: `${actor.role === ROLE.DON ? 'Дон' : 'Мафия'} · ${team}`,
+        task: 'Выберите цель в команде противника для выстрела.',
+      };
+    default:
+      return { who: team, task: '' };
+  }
+}
+
+function renderNightPrompt() {
+  if (!el.nightPrompt) return;
+  if (engine.phase !== PHASE.NIGHT) {
+    el.nightPrompt.hidden = true;
+    return;
+  }
+  el.nightPrompt.hidden = false;
+  const turn = engine.currentNightTurn();
+  if (!turn) {
+    el.nightPromptWho.textContent = 'Ночь';
+    el.nightPromptTask.textContent = 'Подсчёт результатов…';
+    if (el.nightPromptTimer) el.nightPromptTimer.textContent = '—';
+    return;
+  }
+  const actor = engine.playerBySeat(turn.seat);
+  const { who, task } = nightPromptCopy(turn);
+  el.nightPromptWho.textContent = `Сейчас ход: ${who} — ${actor?.name ?? '?'}`;
+  el.nightPromptTask.textContent = task;
+}
+
 function renderTimers() {
   if (engine.phase === PHASE.NIGHT) {
+    renderNightPrompt();
     const turn = engine.currentNightTurn();
     if (turn) {
       const actor = engine.playerBySeat(turn.seat);
-      const actionLabel = {
-        prostitute: 'блок',
-        mafia: 'выстрел',
-        doctor: 'лечение',
-        sheriff: 'проверка',
-      }[turn.action];
-      el.nightTurn.textContent = `Ход: ${actor?.name} (${CITY_LABELS[actor?.city]}, ${actionLabel})`;
+      el.nightTurn.textContent = `${actor?.name}: ${nightPromptCopy(turn).who}`;
       const turnKey = `${engine.nightTurnIndex}:${turn.seat}`;
       if (turnKey !== lastNightTurnKey) {
         lastNightTurnKey = turnKey;
@@ -279,12 +331,15 @@ function renderTimers() {
         startCountdown(Date.now() + NIGHT_TURN_SECONDS * 1000, onNightTurnTimeout);
       }
     } else {
+      renderNightPrompt();
       el.nightTurn.textContent = 'Ночь завершается…';
       el.timer.textContent = '';
+      if (el.nightPromptTimer) el.nightPromptTimer.textContent = '—';
     }
     return;
   }
 
+  if (el.nightPrompt) el.nightPrompt.hidden = true;
   el.nightTurn.textContent = '';
   const dur = PHASE_DURATIONS[engine.phase];
   if (dur && engine.phase !== PHASE.GAME_OVER) {

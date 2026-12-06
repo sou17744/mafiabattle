@@ -437,6 +437,45 @@ button.selected {
   color: var(--muted);
 }
 
+.night-prompt {
+  margin: 0.75rem 1.5rem 0;
+  border-color: var(--don);
+  background: linear-gradient(135deg, #1e2a3a 0%, #2a2218 100%);
+}
+
+.night-prompt-label {
+  margin: 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.night-prompt-who {
+  margin: 0.35rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--don);
+}
+
+.night-prompt-task {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.night-prompt-timer-line {
+  margin: 0.75rem 0 0;
+  font-size: 0.95rem;
+}
+
+.night-prompt-timer {
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
 .player-icon.team-italian .seat-name {
   color: #a5d8ff;
 }

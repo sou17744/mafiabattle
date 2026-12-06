@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <title>Два стола — Мафия vs Якудза</title>
-    <link rel="stylesheet" href="/css/styles.css?v=9" />
+    <link rel="stylesheet" href="/css/styles.css?v=10" />
   </head>
   <body class="versus-screen">
     <header class="top">
@@ -46,6 +46,12 @@
     </section>
 
     <main id="main-game" hidden>
+      <div id="night-prompt" class="night-prompt card" hidden>
+        <p class="night-prompt-label">Ночное действие</p>
+        <p id="night-prompt-who" class="night-prompt-who"></p>
+        <p id="night-prompt-task" class="night-prompt-task"></p>
+        <p class="night-prompt-timer-line">Осталось: <span id="night-prompt-timer" class="night-prompt-timer">10 с</span></p>
+      </div>
       <div class="versus-banner">
         <span class="team-italian-banner">🇮🇹 Мафия</span>
         <span class="vs-pill">VS</span>
@@ -80,6 +86,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=9"></script>
+    <script type="module" src="/js/app.js?v=10"></script>
   </body>
 </html>
