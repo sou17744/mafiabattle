@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=29';
+} from './constants.js?v=30';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -83,8 +83,12 @@ export class GameEngine {
     this.lynchOutcomeByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
   }
 
-  addLog(text) {
-    this.log.unshift({ text, ts: Date.now() });
+  /** scope: all | city | player — city/player limit visibility in two-human journal */
+  addLog(text, meta = {}) {
+    const entry = { text, ts: Date.now(), scope: meta.scope ?? 'all' };
+    if (meta.city != null) entry.city = meta.city;
+    if (meta.player != null) entry.player = meta.player;
+    this.log.unshift(entry);
     if (this.log.length > 120) this.log.pop();
   }
 
@@ -746,12 +750,21 @@ export class GameEngine {
     const shot = this._computeMafiaUnanimousShot(city);
     this.night.mafiaShot[city] = shot;
     if (timedOut && shot == null) {
-      this.addLog(`${CITY_LABELS[city]}: мафия не успела договориться — холостой выстрел.`);
+      this.addLog(`${CITY_LABELS[city]}: мафия не успела договориться — холостой выстрел.`, {
+        scope: 'city',
+        city,
+      });
     } else if (shot == null) {
-      this.addLog(`${CITY_LABELS[city]}: нет единогласной цели — холостой выстрел.`);
+      this.addLog(`${CITY_LABELS[city]}: нет единогласной цели — холостой выстрел.`, {
+        scope: 'city',
+        city,
+      });
     } else {
       const t = this.playerBySeat(shot);
-      this.addLog(`${CITY_LABELS[city]}: мафия стреляет в ${t?.name ?? '?'}.`);
+      this.addLog(`${CITY_LABELS[city]}: мафия стреляет в ${t?.name ?? '?'}.`, {
+        scope: 'city',
+        city,
+      });
     }
     const humanBMafia = this.twoHumanMode && city === CITY.SOUTH;
     this._advanceNightTurnAfterPhase();
@@ -843,7 +856,12 @@ export class GameEngine {
     if (t.seat != null && this.nightTurnSubmitted.has(t.seat)) return;
     if (t.seat != null) {
       const p = this.playerBySeat(t.seat);
-      if (p) this.addLog(`${p.name} (${CITY_LABELS[p.city]}): время вышло, ход пропущен.`);
+      if (p) {
+        this.addLog(`${p.name} (${CITY_LABELS[p.city]}): время вышло, ход пропущен.`, {
+          scope: 'city',
+          city: p.city,
+        });
+      }
       this._completeNightTurn(t.seat, true);
     }
   }
@@ -853,7 +871,12 @@ export class GameEngine {
     if (!t || (t.action !== 'doctor_blocked' && t.action !== 'sheriff_blocked')) return false;
     if (this.nightTurnSubmitted.has(t.seat)) return false;
     const p = this.playerBySeat(t.seat);
-    this.addLog(`${p?.name ?? '?'}: вы гость путаны — ночной ход пропущен.`);
+    const owner = this.twoHumanMode ? this.controlledBy(t.seat) : null;
+    this.addLog(`${p?.name ?? '?'}: вы гость путаны — ночной ход пропущен.`, {
+      scope: owner ? 'player' : 'city',
+      player: owner ?? undefined,
+      city: p?.city,
+    });
     this._completeNightTurn(t.seat, true);
     return true;
   }
@@ -876,7 +899,12 @@ export class GameEngine {
     this.nightTurnSubmitted.add(seat);
     if (!skipped) {
       const p = this.playerBySeat(seat);
-      if (p) this.addLog(`Ночь: ${p.name} (${CITY_LABELS[p.city]}) сделал ход.`);
+      if (p) {
+        this.addLog(`Ночь: ${p.name} (${CITY_LABELS[p.city]}) сделал ход.`, {
+          scope: 'city',
+          city: p.city,
+        });
+      }
     }
     this._advanceNightTurnAfterPhase();
     if (humanActed) this.setPendingHandoffToActiveTeam();
@@ -1111,9 +1139,15 @@ export class GameEngine {
       const save = saves.find((s) => s.city === city);
       const doc = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR);
       if (save) {
-        this.addLog(`Доктор (${CITY_LABELS[city]}, ${save.doctorName}): лечил ${save.targetName}.`);
+        this.addLog(`Доктор (${CITY_LABELS[city]}, ${save.doctorName}): лечил ${save.targetName}.`, {
+          scope: 'city',
+          city,
+        });
       } else if (this.playersInCity(city).some((p) => p.role === ROLE.DOCTOR && p.alive)) {
-        this.addLog(`Доктор (${CITY_LABELS[city]}, ${doc?.name ?? '—'}): без лечения.`);
+        this.addLog(`Доктор (${CITY_LABELS[city]}, ${doc?.name ?? '—'}): без лечения.`, {
+          scope: 'city',
+          city,
+        });
       }
     }
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
@@ -1125,6 +1159,7 @@ export class GameEngine {
     for (const rev of this.night.prostituteTeamReveals) {
       this.addLog(
         `Команда ${CITY_LABELS[rev.teamCity]}: у путаны в гостях был ${rev.guestName} (${rev.guestRoleLabel}).`,
+        { scope: 'city', city: rev.teamCity },
       );
     }
   }
@@ -1195,6 +1230,7 @@ export class GameEngine {
       if (candidates.length) {
         this.addLog(
           `Голос (${CITY_LABELS[city]}): ${[...candidates].map((s) => this.playerBySeat(s).name).join(', ')}`,
+          { scope: 'city', city },
         );
       }
     }

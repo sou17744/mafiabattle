@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=29';
-import { GameEngine } from './game-engine.js?v=29';
+} from './constants.js?v=30';
+import { GameEngine } from './game-engine.js?v=30';
 import {
   runUncontrolledNightTurn,
   runMafiaUnanimousAuto,
   runAllUncontrolledNominations,
   runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=29';
+} from './auto-side.js?v=30';
 
 const engine = new GameEngine();
 
@@ -90,6 +90,24 @@ function human() {
 
 function viewingPlayerId() {
   return engine.twoHumanMode ? engine.viewingPlayer : null;
+}
+
+function viewerOwnCity() {
+  return engine.viewingPlayer === 'A' ? CITY.NORTH : CITY.SOUTH;
+}
+
+function viewerSeesCity(city) {
+  if (!engine.twoHumanMode) return true;
+  return city === viewerOwnCity();
+}
+
+function logEntryVisible(entry) {
+  if (!engine.twoHumanMode) return true;
+  const scope = entry.scope ?? 'all';
+  if (scope === 'all') return true;
+  if (scope === 'city') return entry.city === viewerOwnCity();
+  if (scope === 'player') return entry.player === engine.viewingPlayer;
+  return true;
 }
 
 function clearTimer() {
@@ -828,6 +846,7 @@ function canPickTarget(seat) {
 
 function renderLog() {
   el.log.innerHTML = engine.log
+    .filter(logEntryVisible)
     .slice(0, 30)
     .map((e) => `<li>${escapeHtml(e.text)}</li>`)
     .join('');
@@ -903,6 +922,7 @@ function roleLabelPublic(role) {
 
 function formatRoundSummaryHtml(rs) {
   const viewer = engine.twoHumanMode ? engine.viewingPlayer : null;
+  const myCity = engine.twoHumanMode ? viewerOwnCity() : null;
   const night = rs.night;
   const chunks = [];
 
@@ -914,6 +934,7 @@ function formatRoundSummaryHtml(rs) {
       );
     }
     for (const rev of night.prostituteTeamReveals || []) {
+      if (myCity != null && rev.teamCity !== myCity) continue;
       nightLines.push(
         `Команда ${escapeHtml(CITY_LABELS[rev.teamCity])}: у путаны в гостях был ${escapeHtml(rev.guestName)} (${escapeHtml(rev.guestRoleLabel)}).`,
       );
@@ -928,6 +949,7 @@ function formatRoundSummaryHtml(rs) {
       );
     }
     for (const shot of night.mafiaShots || []) {
+      if (myCity != null && shot.city !== myCity) continue;
       if (shot.targetSeat != null) {
         nightLines.push(
           `${CITY_LABELS[shot.city]}: мафия — выстрел в ${escapeHtml(shot.targetName ?? '?')}.`,
@@ -937,15 +959,14 @@ function formatRoundSummaryHtml(rs) {
       }
     }
     for (const save of night.saves || []) {
+      if (myCity != null && save.city !== myCity) continue;
       nightLines.push(
         `${CITY_LABELS[save.city]}: доктор ${escapeHtml(save.doctorName)} лечил ${escapeHtml(save.targetName)}.`,
       );
     }
     for (const block of night.shotPreventedByDoctor || []) {
-      const from = (block.fromCities || []).map((c) => CITY_LABELS[c]).join(' и ');
-      nightLines.push(
-        `Спасение доктором: ${escapeHtml(block.targetName)}${from ? ` (выстрел из ${escapeHtml(from)})` : ''}.`,
-      );
+      if (myCity != null && block.city !== myCity) continue;
+      nightLines.push(`Спасение доктором: ${escapeHtml(block.targetName)}.`);
     }
     for (const block of night.shotPreventedByProstitute || []) {
       nightLines.push(
@@ -980,6 +1001,7 @@ function formatRoundSummaryHtml(rs) {
 
   const dayLines = [];
   for (const city of [CITY.NORTH, CITY.SOUTH]) {
+    if (myCity != null && city !== myCity) continue;
     const rows = rs.nominationsByCity?.[city] || [];
     if (engine.cityWinner[city] && !rows.length) continue;
     for (const row of rows) {
@@ -1265,10 +1287,17 @@ function formatDawnSummary() {
   if (s.kills.length) parts.push(`Погибли: ${s.kills.map((k) => k.name).join(', ')}.`);
   else parts.push('От выстрелов никто не погиб.');
   for (const save of s.saves) {
+    if (!viewerSeesCity(save.city)) continue;
     parts.push(`Доктор (${CITY_LABELS[save.city]}): лечил ${save.targetName}.`);
   }
   for (const v of s.prostituteVisits) {
     parts.push(`Путана (${CITY_LABELS[v.city]}): посетила ${v.targetName}.`);
+  }
+  for (const rev of s.prostituteTeamReveals || []) {
+    if (!viewerSeesCity(rev.teamCity)) continue;
+    parts.push(
+      `У путаны в гостях: ${rev.guestName} (${rev.guestRoleLabel}).`,
+    );
   }
   const h = human();
   if (h?.role === ROLE.PROSTITUTE && engine.prostituteLastResult) {
