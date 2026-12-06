@@ -49,6 +49,7 @@ export class GameEngine {
     this.humanSeat = null;
     this.twoHumanMode = true;
     this.viewingPlayer = 'A';
+    this.activeTeam = 'A';
     this.lobbyReady = { A: false, B: false };
     this.log = [];
     this.donSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
@@ -145,6 +146,7 @@ export class GameEngine {
 
   actingSeatForPlayer(playerId) {
     if (!playerId) return null;
+    if (this.twoHumanMode && playerId !== this.activeTeam) return null;
     if (this.phase === PHASE.NIGHT) {
       const turn = this.currentNightTurn();
       if (!turn) return null;
@@ -178,15 +180,152 @@ export class GameEngine {
 
   viewerActsNight() {
     if (this.phase !== PHASE.NIGHT) return false;
+    if (this.twoHumanMode && this.viewingPlayer !== this.activeTeam) return false;
     const seat = this.actingSeatForPlayer(this.viewingPlayer);
     if (seat == null) return false;
     const turn = this.currentNightTurn();
     if (!turn) return false;
     if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') return false;
+    if (this.twoHumanMode && !this._seatMatchesActiveTeam(seat, turn)) return false;
     return this.canActNight(seat);
   }
 
+  /** Чья очередь ходить в двух игроков (null = автоход NPC). */
+  teamForNightTurn(turn) {
+    if (!turn) return null;
+    if (turn.seat != null) {
+      return this.controlledBy(turn.seat);
+    }
+    if (turn.action === 'mafia_unanimous') {
+      if (turn.city === CITY.SOUTH) return 'B';
+      return null;
+    }
+    return null;
+  }
+
+  _seatMatchesActiveTeam(seat, turn) {
+    if (!this.twoHumanMode) return true;
+    if (turn?.action === 'mafia_unanimous') {
+      return this.activeTeam === 'B' && turn.city === CITY.SOUTH;
+    }
+    return this.controlledBy(seat) === this.activeTeam;
+  }
+
+  _assertPlayerTeamTurn(playerId) {
+    if (!this.twoHumanMode) return null;
+    if (playerId !== this.activeTeam) {
+      return { ok: false, error: 'Сейчас ход другой команды — подождите' };
+    }
+    return null;
+  }
+
+  _cityForTeam(team) {
+    return team === 'A' ? CITY.NORTH : CITY.SOUTH;
+  }
+
+  _autoNominateNpcInCity(city) {
+    for (const p of this.livingInCity(city)) {
+      if (!p.isHuman && this.nominations[city][p.seat] === undefined) {
+        this.nominate(p.seat, null);
+      }
+    }
+  }
+
+  _autoLynchNpcInCity(city) {
+    for (const p of this.livingInCity(city)) {
+      if (!p.isHuman && this.lynchVotes[city][p.seat] === undefined) {
+        this.castLynchVote(p.seat, null);
+      }
+    }
+  }
+
+  _cityNominationsComplete(city) {
+    return this.livingInCity(city).every((p) => this.nominations[city][p.seat] !== undefined);
+  }
+
+  _cityLynchVotesComplete(city) {
+    return this.livingInCity(city).every((p) => this.lynchVotes[city][p.seat] !== undefined);
+  }
+
+  _afterDayNominateProgress() {
+    if (!this.twoHumanMode) return;
+    const city = this._cityForTeam(this.activeTeam);
+    this._autoNominateNpcInCity(city);
+    if (!this._cityNominationsComplete(city)) return;
+    if (this.activeTeam === 'A') {
+      this.activeTeam = 'B';
+      this.addLog('Выдвижение: теперь ход команды B (Юг).');
+      return;
+    }
+    this.beginDayDebate();
+  }
+
+  _afterDayVoteProgress() {
+    if (!this.twoHumanMode) return;
+    const city = this._cityForTeam(this.activeTeam);
+    this._autoLynchNpcInCity(city);
+    if (!this._cityLynchVotesComplete(city)) return;
+    if (this.activeTeam === 'A') {
+      this.activeTeam = 'B';
+      this.addLog('Голосование: теперь ход команды B (Юг).');
+      return;
+    }
+    this.resolveLynch();
+  }
+
+  forceCompleteDayNominateForActiveTeam() {
+    if (!this.twoHumanMode) return;
+    const city = this._cityForTeam(this.activeTeam);
+    for (const p of this.livingInCity(city)) {
+      if (this.nominations[city][p.seat] === undefined) {
+        this.nominate(p.seat, null);
+      }
+    }
+    this._afterDayNominateProgress();
+  }
+
+  forceCompleteDayVoteForActiveTeam() {
+    if (!this.twoHumanMode) return;
+    const city = this._cityForTeam(this.activeTeam);
+    for (const p of this.livingInCity(city)) {
+      if (this.lynchVotes[city][p.seat] === undefined) {
+        this.castLynchVote(p.seat, null);
+      }
+    }
+    this._afterDayVoteProgress();
+  }
+
+  _autoResolveNightTurn(turn) {
+    if (!turn) return;
+    if (turn.action === 'mafia_unanimous') {
+      this._finishMafiaUnanimousPhase(turn.city, true);
+      return;
+    }
+    if (turn.seat != null) {
+      this._completeNightTurn(turn.seat, true);
+    }
+  }
+
+  syncNightActiveTeam() {
+    if (!this.twoHumanMode || this.phase !== PHASE.NIGHT) return;
+    let guard = 0;
+    while (guard++ < 32) {
+      const turn = this.currentNightTurn();
+      if (!turn) break;
+      if (this.maybeAutoSkipBlockedNightTurn()) continue;
+      const team = this.teamForNightTurn(turn);
+      if (team) {
+        this.activeTeam = team;
+        break;
+      }
+      this._autoResolveNightTurn(turn);
+      if (this.phase !== PHASE.NIGHT) break;
+    }
+  }
+
   submitMafiaVoteAsPlayer(playerId, targetSeat) {
+    const deny = this._assertPlayerTeamTurn(playerId);
+    if (deny) return deny;
     const turn = this.currentNightTurn();
     if (!turn || turn.action !== 'mafia_unanimous') return { ok: false, error: 'Не фаза голоса мафии' };
     const voters = this.livingMafiaVoters(turn.city).filter((m) => this.controlledBy(m.seat) === playerId);
@@ -199,6 +338,8 @@ export class GameEngine {
   }
 
   nominateAsPlayer(playerId, targetSeat) {
+    const deny = this._assertPlayerTeamTurn(playerId);
+    if (deny) return deny;
     const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
     const seats = this.livingInCity(city).filter(
       (p) => this.controlledBy(p.seat) === playerId && this.nominations[city][p.seat] === undefined,
@@ -208,10 +349,13 @@ export class GameEngine {
       const res = this.nominate(p.seat, targetSeat);
       if (!res.ok) return res;
     }
+    this._afterDayNominateProgress();
     return { ok: true };
   }
 
   castLynchVoteAsPlayer(playerId, targetSeat) {
+    const deny = this._assertPlayerTeamTurn(playerId);
+    if (deny) return deny;
     const city = playerId === 'A' ? CITY.NORTH : CITY.SOUTH;
     const seats = this.livingInCity(city).filter(
       (p) => this.controlledBy(p.seat) === playerId && this.lynchVotes[city][p.seat] === undefined,
@@ -221,6 +365,7 @@ export class GameEngine {
       const res = this.castLynchVote(p.seat, targetSeat);
       if (!res.ok) return res;
     }
+    this._afterDayVoteProgress();
     return { ok: true };
   }
 
@@ -404,6 +549,10 @@ export class GameEngine {
       const prost = this.livingInCity(city).find((p) => p.role === ROLE.PROSTITUTE);
       if (prost) this.nightTurnQueue.push({ seat: prost.seat, action: 'prostitute', city });
     }
+    if (this.twoHumanMode) {
+      this.activeTeam = 'A';
+      this.syncNightActiveTeam();
+    }
   }
 
   isBlockedByProstituteTonight(seat) {
@@ -501,6 +650,9 @@ export class GameEngine {
   }
 
   submitProstitute(seat, targetSeat) {
+    if (this.twoHumanMode && this.controlledBy(seat) !== this.activeTeam) {
+      return { ok: false, error: 'Сейчас ход другой команды' };
+    }
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.PROSTITUTE) return { ok: false, error: 'Не ваша роль' };
@@ -577,6 +729,9 @@ export class GameEngine {
   }
 
   submitDoctor(seat, targetSeat) {
+    if (this.twoHumanMode && this.controlledBy(seat) !== this.activeTeam) {
+      return { ok: false, error: 'Сейчас ход другой команды' };
+    }
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.DOCTOR) return { ok: false, error: 'Не ваша роль' };
@@ -621,6 +776,9 @@ export class GameEngine {
   }
 
   submitSheriff(seat, targetSeat) {
+    if (this.twoHumanMode && this.controlledBy(seat) !== this.activeTeam) {
+      return { ok: false, error: 'Сейчас ход другой команды' };
+    }
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.SHERIFF) return { ok: false, error: 'Не ваша роль' };
@@ -667,6 +825,7 @@ export class GameEngine {
       return;
     }
     this.maybeAutoSkipBlockedNightTurn();
+    if (this.twoHumanMode) this.syncNightActiveTeam();
   }
 
   _completeNightTurn(seat, skipped = false) {
@@ -873,7 +1032,12 @@ export class GameEngine {
   beginDayNominate() {
     this.phase = PHASE.DAY_NOMINATE;
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
-    this.addLog(`День ${this.dayNumber}: выдвижение в обоих городах.`);
+    if (this.twoHumanMode) {
+      this.activeTeam = 'A';
+      this.addLog(`День ${this.dayNumber}: выдвижение — сначала команда A (Север), затем B (Юг).`);
+    } else {
+      this.addLog(`День ${this.dayNumber}: выдвижение в обоих городах.`);
+    }
   }
 
   canNominateTarget(nominatorSeat, targetSeat) {
@@ -921,6 +1085,10 @@ export class GameEngine {
   beginDayVote() {
     this.phase = PHASE.DAY_VOTE;
     this.lynchVotes = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
+    if (this.twoHumanMode) {
+      this.activeTeam = 'A';
+      this.addLog('Голосование: сначала команда A (Север), затем B (Юг).');
+    }
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const candidates = this._nomineeSet(city);
       if (candidates.length) {

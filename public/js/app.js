@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=26';
-import { GameEngine } from './game-engine.js?v=26';
+} from './constants.js?v=27';
+import { GameEngine } from './game-engine.js?v=27';
 import {
   runUncontrolledNightTurn,
   runMafiaUnanimousAuto,
   runAllUncontrolledNominations,
   runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=26';
+} from './auto-side.js?v=27';
 
 const engine = new GameEngine();
 
@@ -113,18 +113,26 @@ function onPhaseTimeout() {
       render();
       break;
     case PHASE.DAY_NOMINATE:
-      runAllUncontrolledNominations(engine);
-      engine.beginDayDebate();
+      if (engine.twoHumanMode) {
+        engine.forceCompleteDayNominateForActiveTeam();
+      } else {
+        runAllUncontrolledNominations(engine);
+        engine.beginDayDebate();
+      }
       render();
       break;
     case PHASE.DAY_DEBATE:
       engine.beginDayVote();
-      runAllUncontrolledLynchVotes(engine);
+      if (!engine.twoHumanMode) runAllUncontrolledLynchVotes(engine);
       render();
       break;
     case PHASE.DAY_VOTE:
-      runAllUncontrolledLynchVotes(engine);
-      engine.resolveLynch();
+      if (engine.twoHumanMode) {
+        engine.forceCompleteDayVoteForActiveTeam();
+      } else {
+        runAllUncontrolledLynchVotes(engine);
+        engine.resolveLynch();
+      }
       render();
       break;
     case PHASE.DAY_RESULT:
@@ -248,10 +256,13 @@ function render() {
 
   el.phase.textContent = `${PHASE_LABELS[engine.phase]} · День ${engine.dayNumber}`;
   el.donHeader.textContent = `Доны: ${TEAM[CITY.NORTH].emblem} ${donN?.name ?? '—'} · ${TEAM[CITY.SOUTH].emblem} ${donS?.name ?? '—'}`;
+  const activeLine = engine.twoHumanMode
+    ? ` · Ход команды ${engine.activeTeam}`
+    : '';
   el.counts.textContent = [
     `${TEAM[CITY.NORTH].short}: чёрн ${engine.livingBlackCount(CITY.NORTH)} / красн ${engine.livingRedCount(CITY.NORTH)}`,
     `${TEAM[CITY.SOUTH].short}: чёрн ${engine.livingBlackCount(CITY.SOUTH)} / красн ${engine.livingRedCount(CITY.SOUTH)}`,
-  ].join(' · ');
+  ].join(' · ') + activeLine;
 
   renderCityGrid(CITY.NORTH, el.seatsNorth);
   renderCityGrid(CITY.SOUTH, el.seatsSouth);
@@ -269,7 +280,9 @@ function render() {
     engine.maybeAutoSkipBlockedNightTurn();
     maybeRunNightBot();
   }
-  if (engine.phase === PHASE.DAY_NOMINATE) runAllUncontrolledNominations(engine);
+  if (engine.phase === PHASE.DAY_NOMINATE && !engine.twoHumanMode) {
+    runAllUncontrolledNominations(engine);
+  }
   if (engine.phase === PHASE.DAY_VOTE) {
     if (engine.lynchVotesComplete(CITY.NORTH) && engine.lynchVotesComplete(CITY.SOUTH)) {
       setTimeout(() => {
@@ -278,9 +291,13 @@ function render() {
           render();
         }
       }, 300);
-    } else {
+    } else if (!engine.twoHumanMode) {
       runAllUncontrolledLynchVotes(engine);
     }
+  }
+
+  if (engine.phase === PHASE.NIGHT && engine.twoHumanMode) {
+    engine.syncNightActiveTeam();
   }
 }
 
@@ -390,6 +407,7 @@ function nightTurnDurationSeconds() {
 
 function humanDayActionActive() {
   if (engine.twoHumanMode) {
+    if (engine.viewingPlayer !== engine.activeTeam) return false;
     return engine.actingSeatForPlayer(engine.viewingPlayer) != null;
   }
   const h = human();
@@ -598,6 +616,7 @@ function avatarGlyph(city, role, hideRole) {
 
 /** Когда человек выбирает цель на сетке иконок: enemy | ally | any | lynch. */
 function humanTargetPickMode() {
+  if (engine.twoHumanMode && engine.viewingPlayer !== engine.activeTeam) return null;
   if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) return 'enemy';
   if (engine.phase === PHASE.DAY_VOTE && humanDayActionActive()) return 'lynch';
   if (engine.phase !== PHASE.NIGHT) return null;
@@ -883,6 +902,15 @@ function validTargetsForHuman() {
 
 function renderPanel() {
   el.panel.innerHTML = '';
+  if (
+    engine.twoHumanMode &&
+    engine.viewingPlayer !== engine.activeTeam &&
+    (engine.phase === PHASE.DAY_NOMINATE || engine.phase === PHASE.DAY_VOTE)
+  ) {
+    el.panel.innerHTML = `<p>Сейчас ход <strong>команды ${engine.activeTeam}</strong>. Клики отключены.</p>`;
+    return;
+  }
+
   const seat = actingSeat();
   const h = seat != null ? engine.playerBySeat(seat) : human();
   if (!h && engine.twoHumanMode && engine.phase !== PHASE.GAME_OVER) {
@@ -912,12 +940,9 @@ function renderPanel() {
       return;
     }
     if (!humanNightActionActive()) {
-      if (engine.twoHumanMode) {
-        const other = engine.viewingPlayer === 'A' ? 'B' : 'A';
-        if (engine.actingSeatForPlayer(other)) {
-          el.panel.innerHTML = `<p>Сейчас ход <strong>игрока ${other}</strong>. Переключите экран в шапке.</p>`;
-          return;
-        }
+      if (engine.twoHumanMode && engine.viewingPlayer !== engine.activeTeam) {
+        el.panel.innerHTML = `<p>Сейчас ход <strong>команды ${engine.activeTeam}</strong>. Ваш экран ждёт — клики отключены.</p>`;
+        return;
       }
       if (turn.action === 'mafia_unanimous') {
         el.panel.innerHTML = `<p>Голос мафии (${CITY_LABELS[turn.city]}): единогласная цель за ${MAFIA_VOTE_SECONDS} с.</p>`;
