@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=25';
+} from './constants.js?v=27';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -51,6 +51,7 @@ export class GameEngine {
     this.viewingPlayer = 'A';
     this.activeTeam = 'A';
     this.lobbyReady = { A: false, B: false };
+    this.pendingHandoff = null;
     this.log = [];
     this.donSeatByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
     this.nightTurnQueue = [];
@@ -255,6 +256,7 @@ export class GameEngine {
     if (this.activeTeam === 'A') {
       this.activeTeam = 'B';
       this.addLog('Выдвижение: теперь ход команды B (Юг).');
+      this.pendingHandoff = 'Ход переходит к игроку Б: выдвижение';
       return;
     }
     this.beginDayDebate();
@@ -268,6 +270,7 @@ export class GameEngine {
     if (this.activeTeam === 'A') {
       this.activeTeam = 'B';
       this.addLog('Голосование: теперь ход команды B (Юг).');
+      this.pendingHandoff = 'Ход переходит к игроку Б: голосование';
       return;
     }
     this.resolveLynch();
@@ -304,6 +307,41 @@ export class GameEngine {
     if (turn.seat != null) {
       this._completeNightTurn(turn.seat, true);
     }
+  }
+
+  _nightTurnRoleLabel(turn) {
+    const m = {
+      prostitute: 'путана',
+      mafia_unanimous: 'мафия',
+      doctor: 'доктор',
+      doctor_blocked: 'доктор',
+      sheriff: 'шериф',
+      sheriff_blocked: 'шериф',
+    };
+    return m[turn?.action] ?? null;
+  }
+
+  _humanTurnRoleLabelForActiveTeam() {
+    if (this.phase === PHASE.NIGHT) {
+      const turn = this.currentNightTurn();
+      if (!turn || this.teamForNightTurn(turn) !== this.activeTeam) return null;
+      return this._nightTurnRoleLabel(turn);
+    }
+    if (this.phase === PHASE.DAY_NOMINATE) return 'выдвижение';
+    if (this.phase === PHASE.DAY_VOTE) return 'голосование';
+    return null;
+  }
+
+  setPendingHandoffToActiveTeam() {
+    if (!this.twoHumanMode) return;
+    const label = this._humanTurnRoleLabelForActiveTeam();
+    if (!label) return;
+    const letter = this.activeTeam === 'A' ? 'А' : 'Б';
+    this.pendingHandoff = `Ход переходит к игроку ${letter}: ${label}`;
+  }
+
+  clearPendingHandoff() {
+    this.pendingHandoff = null;
   }
 
   syncNightActiveTeam() {
@@ -438,6 +476,7 @@ export class GameEngine {
 
     this.phase = PHASE.NIGHT;
     this.dayNumber = 1;
+    this.activeTeam = 'A';
     this._startNightQueue();
     this.addLog(
       `Два игрока: A — красные ${CITY_LABELS[CITY.NORTH]}; B — чёрные ${CITY_LABELS[CITY.SOUTH]}. Ночь ${this.dayNumber}.`,
@@ -712,7 +751,9 @@ export class GameEngine {
       const t = this.playerBySeat(shot);
       this.addLog(`${CITY_LABELS[city]}: мафия стреляет в ${t?.name ?? '?'}.`);
     }
+    const humanBMafia = this.twoHumanMode && city === CITY.SOUTH;
     this._advanceNightTurnAfterPhase();
+    if (humanBMafia) this.setPendingHandoffToActiveTeam();
   }
 
   /** Ограничения лечения — см. docs/night-algorithms.ru.md (раздел «Доктор»). */
@@ -829,12 +870,14 @@ export class GameEngine {
   }
 
   _completeNightTurn(seat, skipped = false) {
+    const humanActed = Boolean(this.twoHumanMode && !skipped && this.controlledBy(seat));
     this.nightTurnSubmitted.add(seat);
     if (!skipped) {
       const p = this.playerBySeat(seat);
       if (p) this.addLog(`Ночь: ${p.name} (${CITY_LABELS[p.city]}) сделал ход.`);
     }
     this._advanceNightTurnAfterPhase();
+    if (humanActed) this.setPendingHandoffToActiveTeam();
   }
 
   resolveNight() {

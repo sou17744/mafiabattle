@@ -33,6 +33,8 @@ let lastNightTurnKey = '';
 let botNightHandledKey = '';
 let lastRenderedPhase = '';
 let lastNightHintKey = '';
+let lastHandoffShown = '';
+let handoffClearTimer = null;
 
 const el = {
   phase: document.getElementById('phase-label'),
@@ -59,6 +61,8 @@ const el = {
   nightHintPopup: document.getElementById('night-hint-popup'),
   nightHintPhase: document.getElementById('night-hint-popup-phase'),
   nightHintAction: document.getElementById('night-hint-popup-action'),
+  handoffPopup: document.getElementById('turn-handoff-popup'),
+  handoffText: document.getElementById('turn-handoff-popup-text'),
   viewSwitch: document.getElementById('view-switch'),
   readyA: document.getElementById('ready-a'),
   readyB: document.getElementById('ready-b'),
@@ -177,6 +181,10 @@ function resetToLobby() {
   botNightHandledKey = '';
   lastRenderedPhase = '';
   lastNightHintKey = '';
+  lastHandoffShown = '';
+  if (handoffClearTimer) clearTimeout(handoffClearTimer);
+  handoffClearTimer = null;
+  engine.clearPendingHandoff();
   engine.reset();
   syncPhaseTheme();
 
@@ -274,6 +282,7 @@ function render() {
   renderGameOver();
   renderNightPrompt();
   renderNightHintPopup();
+  renderTurnHandoffPopup();
   renderTimers();
 
   if (engine.phase === PHASE.NIGHT) {
@@ -513,6 +522,34 @@ function renderNightHintPopup() {
     void popup.offsetWidth;
   }
   popup.classList.add('night-hint-popup--show');
+}
+
+function renderTurnHandoffPopup() {
+  const popup = el.handoffPopup;
+  if (!popup || !el.handoffText) return;
+  const msg = engine.twoHumanMode ? engine.pendingHandoff : null;
+  if (!msg) {
+    popup.hidden = true;
+    popup.classList.remove('turn-handoff-popup--show');
+    return;
+  }
+  el.handoffText.textContent = msg;
+  popup.hidden = false;
+  if (msg !== lastHandoffShown) {
+    lastHandoffShown = msg;
+    popup.classList.remove('turn-handoff-popup--show');
+    void popup.offsetWidth;
+    popup.classList.add('turn-handoff-popup--show');
+    if (handoffClearTimer) clearTimeout(handoffClearTimer);
+    handoffClearTimer = setTimeout(() => {
+      engine.clearPendingHandoff();
+      lastHandoffShown = '';
+      handoffClearTimer = null;
+      renderTurnHandoffPopup();
+    }, 5500);
+  } else {
+    popup.classList.add('turn-handoff-popup--show');
+  }
 }
 
 function renderNightPrompt() {

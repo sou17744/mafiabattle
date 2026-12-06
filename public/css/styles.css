@@ -571,6 +571,47 @@ button.selected {
   transform: translateX(-50%) translateY(0);
 }
 
+.turn-handoff-popup {
+  position: fixed;
+  top: 9.5rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(-0.5rem);
+  z-index: 110;
+  padding: 1rem 1.5rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #3d2e1f 0%, #5c4a32 100%);
+  border: 2px solid var(--don);
+  box-shadow: 0 10px 36px rgba(0, 0, 0, 0.35);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+  max-width: min(92vw, 420px);
+}
+
+body.phase-theme--day .turn-handoff-popup {
+  background: linear-gradient(135deg, #fff4e6 0%, #ffe8cc 100%);
+  border-color: var(--don);
+}
+
+.turn-handoff-popup-text {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--hint-action-color, #fff);
+}
+
+body.phase-theme--day .turn-handoff-popup-text {
+  color: #1c2634;
+}
+
+.turn-handoff-popup--show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 .night-prompt {
   margin: 0.75rem 1.5rem 0;
   border-color: var(--don);
