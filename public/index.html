@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <title>Два стола — Мафия vs Якудза</title>
-    <link rel="stylesheet" href="/css/styles.css?v=27" />
+    <link rel="stylesheet" href="/css/styles.css?v=29" />
   </head>
   <body class="versus-screen phase-theme--day">
     <header class="top">
@@ -103,6 +103,15 @@
       </div>
     </main>
 
+    <div id="round-summary" class="overlay round-summary-overlay" hidden>
+      <div class="modal card round-summary-modal">
+        <h2>Итог круга <span id="round-summary-day"></span></h2>
+        <p class="round-summary-hint">Ночь и день · роли соперника скрыты, кроме правил открытия</p>
+        <div id="round-summary-body" class="round-summary-body"></div>
+        <button type="button" id="round-summary-continue" class="primary">Следующая ночь</button>
+      </div>
+    </div>
+
     <div id="game-over" class="overlay" hidden>
       <div class="modal card">
         <h2>Партия окончена</h2>
@@ -111,6 +120,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=27"></script>
+    <script type="module" src="/js/app.js?v=29"></script>
   </body>
 </html>

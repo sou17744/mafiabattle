@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=27';
+} from './constants.js?v=29';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -79,6 +79,8 @@ export class GameEngine {
     this.winner = null;
     this.winnerReason = '';
     this.lynchTargets = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
+    this.roundSummary = null;
+    this.lynchOutcomeByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
   }
 
   addLog(text) {
@@ -888,9 +890,14 @@ export class GameEngine {
     const saves = [];
     const visits = [];
     const shotTargets = new Map();
+    const mafiaShots = [];
+    const shotPreventedByDoctor = [];
+    const shotPreventedByProstitute = [];
 
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const shotTarget = this.night.mafiaShot[city];
+      const targetName = shotTarget != null ? this.playerBySeat(shotTarget)?.name : null;
+      mafiaShots.push({ city, targetSeat: shotTarget, targetName });
       if (shotTarget != null) {
         if (!shotTargets.has(shotTarget)) shotTargets.set(shotTarget, []);
         shotTargets.get(shotTarget).push(city);
@@ -903,8 +910,14 @@ export class GameEngine {
       const prost = this.livingInCity(city).find((p) => p.role === ROLE.PROSTITUTE);
       if (visitSeat == null || !prost?.alive) continue;
       if (shotTargets.has(visitSeat)) {
+        const guest = this.playerBySeat(visitSeat);
         shotTargets.delete(visitSeat);
         prostituteSacrificeDeaths.push(prost.seat);
+        shotPreventedByProstitute.push({
+          city,
+          prostituteName: prost.name,
+          targetName: guest?.name ?? '?',
+        });
         this.addLog(
           `Путана ${prost.name} (${CITY_LABELS[city]}) погибает, спасая ${this.playerBySeat(visitSeat).name} от выстрела.`,
         );
@@ -955,8 +968,37 @@ export class GameEngine {
       }
     }
 
+    let sheriffCheck = null;
+    for (const city of [CITY.NORTH, CITY.SOUTH]) {
+      const checkSeat = this.night.sheriff[city];
+      if (checkSeat == null) continue;
+      const sheriff = this.playersInCity(city).find((p) => p.role === ROLE.SHERIFF);
+      const t = this.playerBySeat(checkSeat);
+      if (!sheriff || !t) continue;
+      const result = this._buildSheriffCheckResult(city, t);
+      sheriffCheck = {
+        city,
+        sheriffSeat: sheriff.seat,
+        sheriffPlayer: this.twoHumanMode ? this.controlledBy(sheriff.seat) : 'human',
+        targetSeat: checkSeat,
+        targetName: t.name,
+        mafia: result.mafia,
+      };
+      break;
+    }
+
     for (const [targetSeat, shooterCities] of shotTargets) {
-      if (healByTarget.has(targetSeat)) continue;
+      if (healByTarget.has(targetSeat)) {
+        const save = healByTarget.get(targetSeat);
+        const target = this.playerBySeat(targetSeat);
+        shotPreventedByDoctor.push({
+          city: save.doctorCity,
+          doctorName: save.doctorName,
+          targetName: target?.name ?? '?',
+          fromCities: shooterCities,
+        });
+        continue;
+      }
       const dead = this.playerBySeat(targetSeat);
       if (!dead?.alive) continue;
       if (this.isDonImmune(targetSeat)) {
@@ -988,7 +1030,22 @@ export class GameEngine {
       });
     }
 
-    this.dawnNightSummary = { kills: [...this.dawnDeaths], saves, prostituteVisits: visits };
+    this.dawnNightSummary = {
+      kills: [...this.dawnDeaths],
+      saves,
+      prostituteVisits: visits,
+      mafiaShots,
+      shotPreventedByDoctor,
+      shotPreventedByProstitute,
+      prostituteTeamReveals: [...this.night.prostituteTeamReveals],
+      sheriffCheck,
+      prostitutePrivatePlayer: (() => {
+        if (!this.prostituteLastResult) return null;
+        const prost = this.players.find((p) => p.role === ROLE.PROSTITUTE);
+        if (!prost) return null;
+        return this.twoHumanMode ? this.controlledBy(prost.seat) : 'human';
+      })(),
+    };
     this._logNightSummary(saves, visits);
 
     this._checkAllCityWins('dawn');
@@ -1074,6 +1131,7 @@ export class GameEngine {
 
   beginDayNominate() {
     this.phase = PHASE.DAY_NOMINATE;
+    this.lynchOutcomeByCity = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
     if (this.twoHumanMode) {
       this.activeTeam = 'A';
@@ -1187,27 +1245,66 @@ export class GameEngine {
 
     if (entries.length === 0) {
       this.addLog(`${CITY_LABELS[city]}: казни нет.`);
+      this.lynchOutcomeByCity[city] = { kind: 'no_vote' };
       return;
     }
     const max = Math.max(...entries.map(([, c]) => c));
     const leaders = entries.filter(([, c]) => c === max);
     if (leaders.length > 1) {
       this.addLog(`${CITY_LABELS[city]}: ничья — никто не уходит.`);
+      this.lynchOutcomeByCity[city] = { kind: 'tie', votes };
       return;
     }
     const seat = Number(leaders[0][0]);
     const dead = this.playerBySeat(seat);
     if (this.isDonImmune(seat)) {
       this.addLog(`${CITY_LABELS[city]}: Дон ${dead.name} неуязвим — казни нет.`);
+      this.lynchOutcomeByCity[city] = { kind: 'don_immune', name: dead.name, votes };
       return;
     }
     dead.alive = false;
     this.lynchTargets[city] = { seat, name: dead.name, role: dead.role };
+    this.lynchOutcomeByCity[city] = {
+      kind: 'executed',
+      seat,
+      name: dead.name,
+      role: dead.role,
+      votes,
+    };
     this.addLog(`(${CITY_LABELS[city]}) казнён ${dead.name} (${ROLE_LABELS_SHORT(dead.role)}).`);
+  }
+
+  _buildRoundSummary() {
+    const night = this.dawnNightSummary
+      ? { ...this.dawnNightSummary, kills: [...this.dawnNightSummary.kills] }
+      : null;
+    const nominationsByCity = { [CITY.NORTH]: [], [CITY.SOUTH]: [] };
+    for (const city of [CITY.NORTH, CITY.SOUTH]) {
+      for (const p of this.playersInCity(city)) {
+        if (this.nominations[city][p.seat] === undefined) continue;
+        const targetSeat = this.nominations[city][p.seat];
+        nominationsByCity[city].push({
+          voterName: p.name,
+          voterSeat: p.seat,
+          targetSeat,
+          targetName: targetSeat != null ? this.playerBySeat(targetSeat)?.name : null,
+        });
+      }
+    }
+    this.roundSummary = {
+      dayNumber: this.dayNumber,
+      night,
+      nominationsByCity,
+      lynchByCity: {
+        [CITY.NORTH]: this.lynchOutcomeByCity[CITY.NORTH],
+        [CITY.SOUTH]: this.lynchOutcomeByCity[CITY.SOUTH],
+      },
+    };
   }
 
   resolveLynch() {
     for (const city of [CITY.NORTH, CITY.SOUTH]) this.resolveLynchForCity(city);
+    this._buildRoundSummary();
     this._checkAllCityWins('lynch');
     if (this.winner) {
       this.phase = PHASE.GAME_OVER;
@@ -1252,6 +1349,7 @@ export class GameEngine {
     this.phase = PHASE.NIGHT;
     this.dawnDeaths = [];
     this.dawnNightSummary = null;
+    this.roundSummary = null;
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
     this.lynchVotes = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
     this._startNightQueue();

@@ -1,4 +1,4 @@
-import { ROLE, CITY } from './constants.js?v=27';
+import { ROLE, CITY } from './constants.js?v=29';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];

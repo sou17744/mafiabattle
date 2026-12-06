@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=27';
-import { GameEngine } from './game-engine.js?v=27';
+} from './constants.js?v=29';
+import { GameEngine } from './game-engine.js?v=29';
 import {
   runUncontrolledNightTurn,
   runMafiaUnanimousAuto,
   runAllUncontrolledNominations,
   runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=27';
+} from './auto-side.js?v=29';
 
 const engine = new GameEngine();
 
@@ -63,6 +63,10 @@ const el = {
   nightHintAction: document.getElementById('night-hint-popup-action'),
   handoffPopup: document.getElementById('turn-handoff-popup'),
   handoffText: document.getElementById('turn-handoff-popup-text'),
+  roundSummary: document.getElementById('round-summary'),
+  roundSummaryDay: document.getElementById('round-summary-day'),
+  roundSummaryBody: document.getElementById('round-summary-body'),
+  roundSummaryContinue: document.getElementById('round-summary-continue'),
   viewSwitch: document.getElementById('view-switch'),
   readyA: document.getElementById('ready-a'),
   readyB: document.getElementById('ready-b'),
@@ -140,8 +144,7 @@ function onPhaseTimeout() {
       render();
       break;
     case PHASE.DAY_RESULT:
-      engine.advanceFromDayResult();
-      render();
+      closeRoundSummaryAndAdvance();
       break;
     default:
       break;
@@ -189,6 +192,7 @@ function resetToLobby() {
   syncPhaseTheme();
 
   el.gameOver.hidden = true;
+  if (el.roundSummary) el.roundSummary.hidden = true;
   el.lobby.hidden = false;
   document.getElementById('main-game').hidden = true;
 
@@ -251,7 +255,8 @@ function render() {
 
   el.lobby.hidden = true;
   document.getElementById('main-game').hidden = false;
-  el.gameOver.hidden = engine.phase !== PHASE.GAME_OVER;
+  el.gameOver.hidden =
+    engine.phase !== PHASE.GAME_OVER || Boolean(engine.roundSummary);
   if (el.viewSwitch) {
     el.viewSwitch.hidden = !engine.twoHumanMode;
     el.viewSwitch.querySelectorAll('[data-view]').forEach((btn) => {
@@ -280,6 +285,7 @@ function render() {
   renderProstitute();
   renderPanel();
   renderGameOver();
+  renderRoundSummaryOverlay();
   renderNightPrompt();
   renderNightHintPopup();
   renderTurnHandoffPopup();
@@ -882,6 +888,153 @@ function renderProstitute() {
   else el.prostituteBox.textContent = `${formatProstitutePrivateLine(r)} (Только вы видите.)`;
 }
 
+function closeRoundSummaryAndAdvance() {
+  if (engine.phase === PHASE.DAY_RESULT) {
+    engine.advanceFromDayResult();
+  }
+  engine.roundSummary = null;
+  phaseEndsAt = 0;
+  render();
+}
+
+function roleLabelPublic(role) {
+  return ROLE_LABELS[role] ?? role;
+}
+
+function formatRoundSummaryHtml(rs) {
+  const viewer = engine.twoHumanMode ? engine.viewingPlayer : null;
+  const night = rs.night;
+  const chunks = [];
+
+  if (night) {
+    const nightLines = [];
+    for (const v of night.prostituteVisits || []) {
+      nightLines.push(
+        `${CITY_LABELS[v.city]}: путана ${escapeHtml(v.prostituteName)} посетила ${escapeHtml(v.targetName)}.`,
+      );
+    }
+    for (const rev of night.prostituteTeamReveals || []) {
+      nightLines.push(
+        `Команда ${escapeHtml(CITY_LABELS[rev.teamCity])}: у путаны в гостях был ${escapeHtml(rev.guestName)} (${escapeHtml(rev.guestRoleLabel)}).`,
+      );
+    }
+    if (
+      night.prostitutePrivatePlayer &&
+      (viewer == null || night.prostitutePrivatePlayer === viewer) &&
+      engine.prostituteLastResult
+    ) {
+      nightLines.push(
+        `Лично путане: ${escapeHtml(formatProstitutePrivateLine(engine.prostituteLastResult))}.`,
+      );
+    }
+    for (const shot of night.mafiaShots || []) {
+      if (shot.targetSeat != null) {
+        nightLines.push(
+          `${CITY_LABELS[shot.city]}: мафия — выстрел в ${escapeHtml(shot.targetName ?? '?')}.`,
+        );
+      } else {
+        nightLines.push(`${CITY_LABELS[shot.city]}: мафия — холостой выстрел.`);
+      }
+    }
+    for (const save of night.saves || []) {
+      nightLines.push(
+        `${CITY_LABELS[save.city]}: доктор ${escapeHtml(save.doctorName)} лечил ${escapeHtml(save.targetName)}.`,
+      );
+    }
+    for (const block of night.shotPreventedByDoctor || []) {
+      const from = (block.fromCities || []).map((c) => CITY_LABELS[c]).join(' и ');
+      nightLines.push(
+        `Спасение доктором: ${escapeHtml(block.targetName)}${from ? ` (выстрел из ${escapeHtml(from)})` : ''}.`,
+      );
+    }
+    for (const block of night.shotPreventedByProstitute || []) {
+      nightLines.push(
+        `${CITY_LABELS[block.city]}: путана ${escapeHtml(block.prostituteName)} погибла, спасая ${escapeHtml(block.targetName)} от выстрела.`,
+      );
+    }
+    if (night.kills?.length) {
+      for (const k of night.kills) {
+        const from = (k.fromCities || []).map((c) => CITY_LABELS[c]).join(' и ');
+        const suffix = k.fromSacrifice
+          ? ' — жертва путаны'
+          : from
+            ? ` — выстрел из ${escapeHtml(from)}`
+            : '';
+        nightLines.push(
+          `Погиб: ${escapeHtml(k.name)} (${escapeHtml(CITY_LABELS[k.city])}, ${escapeHtml(roleLabelPublic(k.role))})${suffix}.`,
+        );
+      }
+    } else {
+      nightLines.push('На рассвете без смертей от выстрелов.');
+    }
+    const sc = night.sheriffCheck;
+    if (sc && (viewer == null || sc.sheriffPlayer === viewer)) {
+      nightLines.push(
+        `Проверка шерифа: ${escapeHtml(sc.targetName)} — ${sc.mafia ? 'мафия' : 'не мафия'}. (Только шериф.)`,
+      );
+    }
+    if (nightLines.length) {
+      chunks.push('<h3>Ночь</h3><ul>' + nightLines.map((l) => `<li>${l}</li>`).join('') + '</ul>');
+    }
+  }
+
+  const dayLines = [];
+  for (const city of [CITY.NORTH, CITY.SOUTH]) {
+    const rows = rs.nominationsByCity?.[city] || [];
+    if (engine.cityWinner[city] && !rows.length) continue;
+    for (const row of rows) {
+      const target =
+        row.targetSeat == null
+          ? 'воздержался'
+          : escapeHtml(row.targetName ?? '?');
+      dayLines.push(
+        `${CITY_LABELS[city]}: ${escapeHtml(row.voterName)} → ${target}.`,
+      );
+    }
+  }
+  for (const city of [CITY.NORTH, CITY.SOUTH]) {
+    if (engine.cityWinner[city]) {
+      dayLines.push(`${CITY_LABELS[city]}: город уже завершён — линч не проводился.`);
+      continue;
+    }
+    const out = rs.lynchByCity?.[city];
+    if (!out) continue;
+    if (out.kind === 'executed') {
+      dayLines.push(
+        `Линч (${CITY_LABELS[city]}): казнён ${escapeHtml(out.name)} (${escapeHtml(roleLabelPublic(out.role))}).`,
+      );
+    } else if (out.kind === 'tie') {
+      dayLines.push(`Линч (${CITY_LABELS[city]}): ничья — никто не уходит.`);
+    } else if (out.kind === 'don_immune') {
+      dayLines.push(`Линч (${CITY_LABELS[city]}): Дон ${escapeHtml(out.name)} неуязвим — казни нет.`);
+    } else if (out.kind === 'no_vote') {
+      dayLines.push(`Линч (${CITY_LABELS[city]}): казни нет.`);
+    }
+  }
+  if (dayLines.length) {
+    chunks.push('<h3>День</h3><ul>' + dayLines.map((l) => `<li>${l}</li>`).join('') + '</ul>');
+  }
+
+  return chunks.join('') || '<p>Нет записанных действий за круг.</p>';
+}
+
+function renderRoundSummaryOverlay() {
+  const rs = engine.roundSummary;
+  const show = rs && (engine.phase === PHASE.DAY_RESULT || engine.phase === PHASE.GAME_OVER);
+  if (!el.roundSummary) return;
+  if (!show) {
+    el.roundSummary.hidden = true;
+    return;
+  }
+  el.roundSummary.hidden = false;
+  if (el.roundSummaryDay) el.roundSummaryDay.textContent = String(rs.dayNumber);
+  if (el.roundSummaryBody) el.roundSummaryBody.innerHTML = formatRoundSummaryHtml(rs);
+  if (el.roundSummaryContinue) {
+    el.roundSummaryContinue.textContent =
+      engine.phase === PHASE.DAY_RESULT ? 'Следующая ночь' : 'Закрыть';
+  }
+}
+
 function formatProstitutePrivateLine(r) {
   if (r.kind === 'window') {
     if (r.noGuest) {
@@ -1165,5 +1318,10 @@ if (el.viewSwitch) {
 
 el.skipBtn.addEventListener('click', skipPhase);
 el.rematchBtn.addEventListener('click', resetToLobby);
+if (el.roundSummaryContinue) {
+  el.roundSummaryContinue.addEventListener('click', () => {
+    closeRoundSummaryAndAdvance();
+  });
+}
 
 resetToLobby();

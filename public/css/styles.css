@@ -315,6 +315,51 @@ button.selected {
   font-size: 0.9rem;
 }
 
+.round-summary-modal {
+  max-width: min(96vw, 520px);
+  max-height: min(88vh, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.round-summary-overlay {
+  z-index: 120;
+}
+
+.round-summary-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.round-summary-body {
+  margin: 0;
+  text-align: left;
+  overflow-y: auto;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.round-summary-body h3 {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.round-summary-body h3:first-child {
+  margin-top: 0;
+}
+
+.round-summary-body ul {
+  margin: 0 0 0.25rem;
+  padding-left: 1.15rem;
+}
+
+.round-summary-body li {
+  margin-bottom: 0.2rem;
+}
+
 .rules-hint {
   margin-top: 1.5rem;
   color: var(--muted);
