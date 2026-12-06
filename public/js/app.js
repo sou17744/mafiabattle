@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=22';
-import { GameEngine } from './game-engine.js?v=22';
+} from './constants.js?v=23';
+import { GameEngine } from './game-engine.js?v=23';
 import {
   runBotForCurrentNightTurn,
   runMafiaUnanimousBots,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=22';
+} from './bots.js?v=23';
 
 const engine = new GameEngine();
 
@@ -151,6 +151,7 @@ function resetToLobby() {
   lastRenderedPhase = '';
   lastNightHintKey = '';
   engine.reset();
+  syncPhaseTheme();
 
   el.gameOver.hidden = true;
   el.lobby.hidden = false;
@@ -174,6 +175,13 @@ function resetToLobby() {
   delete el.startBtn.dataset.seat;
 
   renderLobby();
+}
+
+/** Toggles body.phase-theme--night | phase-theme--day from engine.phase (NIGHT = dark). */
+function syncPhaseTheme() {
+  const night = engine.phase === PHASE.NIGHT;
+  document.body.classList.toggle('phase-theme--night', night);
+  document.body.classList.toggle('phase-theme--day', !night);
 }
 
 function renderLobby() {
@@ -206,6 +214,7 @@ function renderLobby() {
 }
 
 function render() {
+  syncPhaseTheme();
   if (engine.phase === PHASE.LOBBY) {
     el.gameOver.hidden = true;
     el.lobby.hidden = false;

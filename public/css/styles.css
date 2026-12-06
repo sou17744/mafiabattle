@@ -7,6 +7,38 @@
   --black: #6b7a99;
   --accent: #4dabf7;
   --don: #ffd43b;
+  --border: #2a3544;
+  --border-input: #3d4f66;
+  --btn-bg: #243044;
+  --team-italian-bg: linear-gradient(145deg, #1a2438 0%, #12201a 100%);
+  --team-yakuza-bg: linear-gradient(145deg, #2a1a1a 0%, #281820 100%);
+  --team-italian-name: #a5d8ff;
+  --team-yakuza-name: #ffc9a8;
+  --hint-popup-bg: linear-gradient(135deg, #1e3a5f 0%, #2b5278 100%);
+  --hint-phase-color: #b8d4f0;
+  --hint-action-color: #fff;
+  --night-prompt-bg: linear-gradient(135deg, #1e2a3a 0%, #2a2218 100%);
+}
+
+/* Switched from app.js: NIGHT → phase-theme--night; all other phases → phase-theme--day */
+body.phase-theme--day {
+  --bg: #eef2f7;
+  --card: #ffffff;
+  --text: #1c2634;
+  --muted: #5a6b7d;
+  --accent: #1971c2;
+  --don: #e67700;
+  --border: #cfd8e3;
+  --border-input: #adb9c9;
+  --btn-bg: #e9eef3;
+  --team-italian-bg: linear-gradient(145deg, #e8f4ff 0%, #f5faf7 100%);
+  --team-yakuza-bg: linear-gradient(145deg, #fff0f0 0%, #faf5f0 100%);
+  --team-italian-name: #1864ab;
+  --team-yakuza-name: #d9480f;
+  --hint-popup-bg: linear-gradient(135deg, #e7f5ff 0%, #d0ebff 100%);
+  --hint-phase-color: #1864ab;
+  --hint-action-color: #1c2634;
+  --night-prompt-bg: linear-gradient(135deg, #fff9db 0%, #fff4e6 100%);
 }
 
 * {
@@ -19,11 +51,15 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease;
 }
 
 .top {
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid #2a3544;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
 }
 
 .top h1 {
@@ -64,7 +100,7 @@ body {
 
 .seat-pick-btn {
   padding: 0.75rem;
-  border: 1px solid #3d4f66;
+  border: 1px solid var(--border-input);
   background: var(--card);
   color: var(--text);
   border-radius: 8px;
@@ -99,7 +135,7 @@ body {
   background: var(--card);
   border-radius: 10px;
   padding: 0.75rem;
-  border: 1px solid #2a3544;
+  border: 1px solid var(--border);
 }
 
 .seat-card.you {
@@ -136,7 +172,7 @@ body {
   border-radius: 10px;
   padding: 1rem;
   margin-bottom: 1rem;
-  border: 1px solid #2a3544;
+  border: 1px solid var(--border);
 }
 
 .card h3 {
@@ -176,7 +212,7 @@ body {
 
 .log li {
   padding: 0.35rem 0;
-  border-bottom: 1px solid #242d3a;
+  border-bottom: 1px solid var(--border);
 }
 
 button {
@@ -184,8 +220,8 @@ button {
   cursor: pointer;
   padding: 0.5rem 1rem;
   border-radius: 8px;
-  border: 1px solid #3d4f66;
-  background: #243044;
+  border: 1px solid var(--border-input);
+  background: var(--btn-bg);
   color: var(--text);
 }
 
@@ -333,15 +369,15 @@ button.selected {
 }
 
 .team-panel.team-italian {
-  background: linear-gradient(145deg, #1a2438 0%, #12201a 100%);
-  border: 1px solid #3d5a80;
+  background: var(--team-italian-bg);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0.75rem;
 }
 
 .team-panel.team-yakuza {
-  background: linear-gradient(145deg, #2a1a1a 0%, #281820 100%);
-  border: 1px solid #8b3a3a;
+  background: var(--team-yakuza-bg);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0.75rem;
 }
@@ -439,9 +475,9 @@ button.selected {
   z-index: 100;
   padding: 0.75rem 1.35rem;
   border-radius: 12px;
-  background: linear-gradient(135deg, #1e3a5f 0%, #2b5278 100%);
+  background: var(--hint-popup-bg);
   border: 2px solid var(--accent);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
   text-align: center;
   opacity: 0;
   pointer-events: none;
@@ -456,14 +492,14 @@ button.selected {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #b8d4f0;
+  color: var(--hint-phase-color);
 }
 
 .night-hint-popup-action {
   margin: 0.35rem 0 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--hint-action-color);
 }
 
 .night-hint-popup--show {
@@ -474,7 +510,7 @@ button.selected {
 .night-prompt {
   margin: 0.75rem 1.5rem 0;
   border-color: var(--don);
-  background: linear-gradient(135deg, #1e2a3a 0%, #2a2218 100%);
+  background: var(--night-prompt-bg);
 }
 
 .night-prompt-label {
@@ -511,11 +547,11 @@ button.selected {
 }
 
 .player-icon.team-italian .seat-name {
-  color: #a5d8ff;
+  color: var(--team-italian-name);
 }
 
 .player-icon.team-yakuza .seat-name {
-  color: #ffc9a8;
+  color: var(--team-yakuza-name);
 }
 
 .player-icon.don-icon .icon-avatar {
