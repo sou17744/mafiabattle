@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Два стола — прототип (Север)</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Два стола · Прототип</h1>
+      <p id="don-header" class="don-line"></p>
+      <div class="phase-row">
+        <span id="phase-label"></span>
+        <span id="phase-timer" class="timer"></span>
+        <button type="button" id="skip-phase-btn" class="ghost">Завершить фазу</button>
+      </div>
+      <p id="counts"></p>
+    </header>
+
+    <section id="lobby" class="lobby">
+      <h2>Город Север — 9 мест</h2>
+      <p>Выберите место за столом. Остальные восемь — боты с таймером.</p>
+      <div id="seat-pick" class="seat-pick"></div>
+      <button type="button" id="start-btn" class="primary" disabled>Начать партию</button>
+      <details class="rules-hint">
+        <summary>Кратко о правилах</summary>
+        <ul>
+          <li>4 чёрных (Дон + 3 мафии), 5 красных. Дон виден всем.</li>
+          <li>Ночь → рассвет → командный разговор (стулья) → день (выдвижение, спор, голос).</li>
+          <li>Чёрные побеждают при строгом перевесе; красные — если все четверо чёрных мертвы.</li>
+        </ul>
+      </details>
+    </section>
+
+    <main id="main-game" hidden>
+      <div class="layout">
+        <section>
+          <h2>Стол</h2>
+          <div id="seats" class="seats-grid"></div>
+        </section>
+        <aside class="sidebar">
+          <div id="role-card" class="card"></div>
+          <div id="sheriff-result" class="card sheriff" hidden></div>
+          <div id="action-panel" class="card action-panel"></div>
+          <h3>Журнал</h3>
+          <ul id="log" class="log"></ul>
+        </aside>
+      </div>
+    </main>
+
+    <div id="game-over" class="overlay" hidden>
+      <div class="modal card">
+        <h2>Партия окончена</h2>
+        <div id="game-over-text"></div>
+        <button type="button" id="rematch-btn" class="primary">Новая партия</button>
+      </div>
+    </div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

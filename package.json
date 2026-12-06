@@ -1,0 +1,11 @@
+{
+  "name": "mafia-dva-stola-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Браузерный прототип «Два стола» — один город (Север), 9 мест",
+  "scripts": {
+    "start": "npx --yes serve public -l 3000",
+    "dev": "npm run start"
+  }
+}
