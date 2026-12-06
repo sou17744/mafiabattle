@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js';
-import { GameEngine } from './game-engine.js';
+} from './constants.js?v=13';
+import { GameEngine } from './game-engine.js?v=13';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js';
+} from './bots.js?v=13';
 
 const engine = new GameEngine();
 
@@ -29,6 +29,7 @@ let timerId = null;
 let selectedTarget = null;
 let lastNightTurnKey = '';
 let botNightHandledKey = '';
+let lastRenderedPhase = '';
 
 const el = {
   phase: document.getElementById('phase-label'),
@@ -264,22 +265,22 @@ function nightPromptCopy(turn) {
     case 'prostitute':
       return {
         who: `Путана · ${team}`,
-        task: 'Выберите игрока своей команды — блок на эту ночь (клик по карточке, затем подтвердите).',
+        task: `Выберите игрока своей команды — блок на эту ночь (клик по карточке, затем подтвердите). ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'doctor':
       return {
         who: `Доктор · ${team}`,
-        task: 'Выберите, кого лечить в своей команде.',
+        task: `Выберите, кого лечить в своей команде. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'sheriff':
       return {
         who: `Шериф · ${team}`,
-        task: 'Выберите одного игрока в команде противника — узнаете: мафия или нет.',
+        task: `Выберите одного игрока в команде противника — узнаете: мафия или нет. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'mafia':
       return {
         who: `${actor.role === ROLE.DON ? 'Дон' : 'Мафия'} · ${team}`,
-        task: 'Выберите цель в команде противника для выстрела.',
+        task: `Выберите цель в команде противника для выстрела. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     default:
       return { who: team, task: '' };
@@ -307,6 +308,11 @@ function renderNightPrompt() {
 }
 
 function renderTimers() {
+  if (lastRenderedPhase !== engine.phase) {
+    phaseEndsAt = 0;
+    lastRenderedPhase = engine.phase;
+  }
+
   if (engine.phase === PHASE.NIGHT) {
     renderNightPrompt();
     const turn = engine.currentNightTurn();

@@ -8,7 +8,7 @@ import {
   BOT_NAMES,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js';
+} from './constants.js?v=13';
 
 function shuffle(arr) {
   const a = [...arr];
