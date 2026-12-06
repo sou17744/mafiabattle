@@ -127,9 +127,37 @@ function finishLynch() {
   render();
 }
 
-function renderLobby() {
+function resetToLobby() {
+  clearInterval(timerId);
+  timerId = null;
+  phaseEndsAt = 0;
+  autoAdvancing = false;
+  selectedTarget = null;
+  engine.reset();
+
+  el.gameOver.hidden = true;
   el.lobby.hidden = false;
   document.getElementById('main-game').hidden = true;
+
+  el.phase.textContent = '';
+  el.timer.textContent = '';
+  el.donHeader.textContent = '';
+  el.counts.textContent = '';
+  el.seats.innerHTML = '';
+  el.log.innerHTML = '';
+  el.panel.innerHTML = '';
+  el.roleCard.innerHTML = '';
+  el.sheriffBox.hidden = true;
+  el.sheriffBox.textContent = '';
+  document.getElementById('game-over-text').innerHTML = '';
+
+  el.startBtn.disabled = true;
+  delete el.startBtn.dataset.seat;
+
+  renderLobby();
+}
+
+function renderLobby() {
   const grid = document.getElementById('seat-pick');
   grid.innerHTML = '';
   for (let i = 0; i < 9; i++) {
@@ -147,9 +175,15 @@ function renderLobby() {
   }
 }
 
+function showLobbyChrome() {
+  el.gameOver.hidden = true;
+  el.lobby.hidden = false;
+  document.getElementById('main-game').hidden = true;
+}
+
 function render() {
   if (engine.phase === PHASE.LOBBY) {
-    renderLobby();
+    showLobbyChrome();
     return;
   }
 
@@ -505,10 +539,6 @@ el.startBtn.addEventListener('click', () => {
 });
 
 el.skipBtn.addEventListener('click', skipPhase);
-el.rematchBtn.addEventListener('click', () => {
-  engine.reset();
-  phaseEndsAt = 0;
-  renderLobby();
-});
+el.rematchBtn.addEventListener('click', resetToLobby);
 
-renderLobby();
+resetToLobby();
