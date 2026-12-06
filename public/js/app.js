@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=13';
-import { GameEngine } from './game-engine.js?v=13';
+} from './constants.js?v=14';
+import { GameEngine } from './game-engine.js?v=14';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=13';
+} from './bots.js?v=14';
 
 const engine = new GameEngine();
 
@@ -43,6 +43,7 @@ const el = {
   panel: document.getElementById('action-panel'),
   roleCard: document.getElementById('role-card'),
   sheriffBox: document.getElementById('sheriff-result'),
+  prostituteBox: document.getElementById('prostitute-result'),
   gameOver: document.getElementById('game-over'),
   lobby: document.getElementById('lobby'),
   startBtn: document.getElementById('start-btn'),
@@ -138,6 +139,7 @@ function resetToLobby() {
   phaseEndsAt = 0;
   selectedTarget = null;
   botNightHandledKey = '';
+  lastRenderedPhase = '';
   engine.reset();
 
   el.gameOver.hidden = true;
@@ -155,6 +157,7 @@ function resetToLobby() {
   el.panel.innerHTML = '';
   el.roleCard.innerHTML = '';
   el.sheriffBox.hidden = true;
+  if (el.prostituteBox) el.prostituteBox.hidden = true;
   document.getElementById('game-over-text').innerHTML = '';
 
   el.startBtn.disabled = true;
@@ -219,6 +222,7 @@ function render() {
   renderLog();
   renderRoleCard();
   renderSheriff();
+  renderProstitute();
   renderPanel();
   renderGameOver();
   renderNightPrompt();
@@ -265,12 +269,12 @@ function nightPromptCopy(turn) {
     case 'prostitute':
       return {
         who: `Путана · ${team}`,
-        task: `Выберите игрока своей команды — блок на эту ночь (клик по карточке, затем подтвердите). ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Выберите живого игрока (свой или чужой клан) — узнаете его роль только вы. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'doctor':
       return {
         who: `Доктор · ${team}`,
-        task: `Выберите, кого лечить в своей команде. ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Выберите, кого лечить (любой живой игрок; спасает от выстрела). ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'sheriff':
       return {
@@ -421,7 +425,8 @@ function canPickTarget(seat) {
   const h = human();
   if (!h?.alive) return false;
   if (engine.phase !== PHASE.NIGHT) return false;
-  return engine.isCurrentNightActor(h.seat);
+  if (!engine.isCurrentNightActor(h.seat)) return false;
+  return validTargetsForHuman().some((p) => p.seat === seat);
 }
 
 function renderLog() {
@@ -449,8 +454,20 @@ function renderSheriff() {
   el.sheriffBox.hidden = false;
   const r = engine.sheriffLastResult;
   if (!r) el.sheriffBox.textContent = 'Результат проверки появится после рассвета.';
-  else if (r.blocked) el.sheriffBox.textContent = 'Вас заблокировали — ответа нет. (Только вы видите.)';
   else el.sheriffBox.textContent = `Проверка: ${r.name} — ${r.mafia ? 'мафия' : 'не мафия'}. (Только вы видите.)`;
+}
+
+function renderProstitute() {
+  const h = human();
+  if (!el.prostituteBox) return;
+  if (!h || h.role !== ROLE.PROSTITUTE) {
+    el.prostituteBox.hidden = true;
+    return;
+  }
+  el.prostituteBox.hidden = false;
+  const r = engine.prostituteLastResult;
+  if (!r) el.prostituteBox.textContent = 'Роль посещённого появится в итогах ночи. (Только вы видите.)';
+  else el.prostituteBox.textContent = `Визит: ${r.name} — роль ${r.roleLabel}. (Только вы видите.)`;
 }
 
 function renderGameOver() {
@@ -477,14 +494,14 @@ function validTargetsForHuman() {
   if (!h || !turn || turn.seat !== h.seat) return [];
 
   if (turn.action === 'prostitute') {
-    return engine.livingInCity(h.city).filter((p) => p.seat !== h.seat);
+    return engine.livingPlayers().filter((p) => p.seat !== h.seat);
   }
   if (turn.action === 'mafia') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
     return engine.livingInCity(other);
   }
   if (turn.action === 'doctor') {
-    const pool = engine.livingInCity(h.city);
+    const pool = engine.livingPlayers();
     if (engine.lastDoctorSelfNight[h.seat]) return pool.filter((p) => p.seat !== h.seat);
     return pool;
   }
@@ -512,9 +529,9 @@ function renderPanel() {
       return;
     }
     const hint = {
-      prostitute: 'Клик по своему клану — блок.',
+      prostitute: 'Клик по любому живому (оба клана) — визит и узнаёте роль.',
       mafia: 'Клик по клану противника — выстрел.',
-      doctor: 'Клик по своему клану — лечение.',
+      doctor: 'Клик по любому живому — лечение.',
       sheriff: 'Клик по клану противника — мафия или нет.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint}</p>`;
@@ -611,14 +628,30 @@ function renderPanel() {
   }
 
   const hints = {
-    [PHASE.DAWN]:
-      engine.dawnDeaths.length > 0
-        ? `Рассвет: ${engine.dawnDeaths.map((d) => d.name).join(', ')} погибли.`
-        : 'Рассвет: без смертей.',
+    [PHASE.DAWN]: formatDawnSummary(),
     [PHASE.DAY_DEBATE]: 'Спор в вашем городе.',
     [PHASE.DAY_RESULT]: 'Итог дня в обоих городах.',
   };
   el.panel.innerHTML = `<p>${hints[engine.phase] || 'Ждите следующей фазы.'}</p>`;
+}
+
+function formatDawnSummary() {
+  const s = engine.dawnNightSummary;
+  if (!s) {
+    return engine.dawnDeaths.length > 0
+      ? `Рассвет: ${engine.dawnDeaths.map((d) => d.name).join(', ')} погибли.`
+      : 'Рассвет: без смертей от выстрелов.';
+  }
+  const parts = [];
+  if (s.kills.length) parts.push(`Погибли: ${s.kills.map((k) => k.name).join(', ')}.`);
+  else parts.push('От выстрелов никто не погиб.');
+  for (const save of s.saves) {
+    parts.push(`Доктор (${CITY_LABELS[save.city]}): лечил ${save.targetName}.`);
+  }
+  for (const v of s.prostituteVisits) {
+    parts.push(`Путана (${CITY_LABELS[v.city]}): посетила ${v.targetName}.`);
+  }
+  return parts.join(' ');
 }
 
 function escapeHtml(s) {

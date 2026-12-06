@@ -1,4 +1,4 @@
-import { ROLE, CITY } from './constants.js?v=13';
+import { ROLE, CITY } from './constants.js?v=14';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -16,7 +16,7 @@ export function botNightTurn(engine, turn) {
 
   switch (turn.action) {
     case 'prostitute': {
-      const targets = engine.livingInCity(p.city).filter((t) => t.seat !== seat);
+      const targets = engine.livingPlayers().filter((t) => t.seat !== seat);
       if (targets.length) engine.submitProstitute(seat, pickRandom(targets).seat);
       else engine.skipCurrentNightTurn();
       break;
@@ -28,9 +28,8 @@ export function botNightTurn(engine, turn) {
       break;
     }
     case 'doctor': {
-      const targets = engine.livingInCity(p.city);
       const canSelf = !engine.lastDoctorSelfNight[seat];
-      const pool = canSelf ? targets : targets.filter((t) => t.seat !== seat);
+      const pool = engine.livingPlayers().filter((t) => canSelf || t.seat !== seat);
       if (pool.length) engine.submitDoctor(seat, pickRandom(pool).seat);
       else engine.skipCurrentNightTurn();
       break;

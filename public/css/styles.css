@@ -148,6 +148,11 @@ body {
   font-size: 0.9rem;
 }
 
+.prostitute {
+  border-color: #e64980;
+  font-size: 0.9rem;
+}
+
 .action-panel .target-grid {
   display: flex;
   flex-wrap: wrap;
