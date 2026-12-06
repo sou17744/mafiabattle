@@ -36,7 +36,7 @@ export function botNightTurn(engine, turn) {
       break;
     }
     case 'sheriff': {
-      const targets = engine.livingInCity(p.city).filter((t) => t.seat !== seat);
+      const targets = engine.livingInCity(oppositeCity(p.city));
       if (targets.length) engine.submitSheriff(seat, pickRandom(targets).seat);
       else engine.skipCurrentNightTurn();
       break;

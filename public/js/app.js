@@ -297,11 +297,20 @@ function renderTimers() {
   }
 }
 
-function roleBadgeText(p) {
-  return ROLE_BADGE[p.role] || ROLE_LABELS[p.role];
+function humanCity() {
+  return human()?.city ?? null;
 }
 
-function avatarGlyph(city, role) {
+function roleBadgeText(p) {
+  if (p.role === ROLE.DON) return ROLE_BADGE[ROLE.DON];
+  if (!p.alive) return ROLE_BADGE[p.role] || '?';
+  const hc = humanCity();
+  if (hc && p.city === hc) return ROLE_BADGE[p.role] || ROLE_LABELS[p.role];
+  return '';
+}
+
+function avatarGlyph(city, role, hideRole) {
+  if (hideRole) return TEAM[city].emblem;
   if (city === CITY.NORTH) {
     if (role === ROLE.DON) return '🎩';
     if (role === ROLE.MAFIA) return '🔫';
@@ -333,7 +342,8 @@ function renderCityGrid(city, container) {
     if (turn?.seat === p.seat) card.classList.add('night-active');
 
     const badge = roleBadgeText(p);
-    const avatar = avatarGlyph(city, p.role);
+    const hideRole = p.alive && p.role !== ROLE.DON && p.city !== humanCity();
+    const avatar = avatarGlyph(city, p.role, hideRole);
     let chair = '';
     if (p.chairRentedBy != null) {
       const buyer = engine.playerBySeat(p.chairRentedBy);
@@ -342,9 +352,10 @@ function renderCityGrid(city, container) {
 
     card.innerHTML = `
       <div class="icon-avatar" aria-hidden="true">${avatar}</div>
-      <span class="role-badge role-${p.role}">${badge}</span>
+      ${badge ? `<span class="role-badge role-${p.role}">${badge}</span>` : '<span class="role-badge role-unknown">Соперник</span>'}
       <span class="seat-num">#${p.seat % PLAYERS_PER_CITY + 1}</span>
       <span class="seat-name">${p.name}${p.role === ROLE.DON ? ' ★' : ''}</span>
+      <span class="seat-clan">${TEAM[city].short}</span>
       <span class="seat-meta">${p.alive ? 'в игре' : 'выбыл'}</span>
       <span class="tokens">${p.alive ? `🪙 ${p.tokens}` : ''}</span>
       ${chair}
@@ -395,7 +406,7 @@ function renderSheriff() {
   const r = engine.sheriffLastResult;
   if (!r) el.sheriffBox.textContent = 'Результат проверки появится после рассвета.';
   else if (r.blocked) el.sheriffBox.textContent = 'Вас заблокировали — ответа нет. (Только вы видите.)';
-  else el.sheriffBox.textContent = `Проверка: ${r.name} — ${r.color}. (Только вы видите.)`;
+  else el.sheriffBox.textContent = `Проверка: ${r.name} — ${r.mafia ? 'мафия' : 'не мафия'}. (Только вы видите.)`;
 }
 
 function renderGameOver() {
@@ -434,7 +445,8 @@ function validTargetsForHuman() {
     return pool;
   }
   if (turn.action === 'sheriff') {
-    return engine.livingInCity(h.city).filter((p) => p.seat !== h.seat);
+    const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
+    return engine.livingInCity(other);
   }
   return [];
 }
@@ -459,7 +471,7 @@ function renderPanel() {
       prostitute: 'Клик по своему клану — блок.',
       mafia: 'Клик по клану противника — выстрел.',
       doctor: 'Клик по своему клану — лечение.',
-      sheriff: 'Клик по своему клану — проверка цвета.',
+      sheriff: 'Клик по клану противника — мафия или нет.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint}</p>`;
     if (selectedTarget != null) {

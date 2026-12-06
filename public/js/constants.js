@@ -66,7 +66,7 @@ export const ROLE_HELP = {
   [ROLE.MAFIA]: 'Чёрные. Выстрел в клан противника. Знаете своих.',
   [ROLE.PROSTITUTE]: 'Красные. Первыми просыпаетесь. Блок в своём клане (не себя).',
   [ROLE.DOCTOR]: 'Красные. Лечение в своём клане. Себя — не две ночи подряд.',
-  [ROLE.SHERIFF]: 'Красные. Проверка цвета в своём клане. Блок — без ответа.',
+  [ROLE.SHERIFF]: 'Красные. Проверка одного игрока в клане противника: мафия или нет. Блок — без ответа.',
   [ROLE.CIVILIAN]: 'Красные. Ночью спите.',
 };
 
@@ -94,7 +94,7 @@ export const PHASE_LABELS = {
   [PHASE.GAME_OVER]: 'Конец игры',
 };
 
-export const NIGHT_TURN_SECONDS = 60;
+export const NIGHT_TURN_SECONDS = 10;
 
 export const PHASE_DURATIONS = {
   [PHASE.DAWN]: 10,

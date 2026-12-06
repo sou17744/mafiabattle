@@ -210,15 +210,6 @@ export class GameEngine {
     }
 
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
-      const blacks = this.livingInCity(city)
-        .filter((p) => this.isBlackRole(p.role))
-        .sort((a, b) => (a.role === ROLE.DON ? -1 : b.role === ROLE.DON ? 1 : 0));
-      for (const p of blacks) {
-        this.nightTurnQueue.push({ seat: p.seat, action: 'mafia', city });
-      }
-    }
-
-    for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const doc = this.livingInCity(city).find((p) => p.role === ROLE.DOCTOR);
       if (doc) this.nightTurnQueue.push({ seat: doc.seat, action: 'doctor', city });
     }
@@ -226,6 +217,15 @@ export class GameEngine {
     for (const city of [CITY.NORTH, CITY.SOUTH]) {
       const sh = this.livingInCity(city).find((p) => p.role === ROLE.SHERIFF);
       if (sh) this.nightTurnQueue.push({ seat: sh.seat, action: 'sheriff', city });
+    }
+
+    for (const city of [CITY.NORTH, CITY.SOUTH]) {
+      const blacks = this.livingInCity(city)
+        .filter((p) => this.isBlackRole(p.role))
+        .sort((a, b) => (a.role === ROLE.DON ? -1 : b.role === ROLE.DON ? 1 : 0));
+      for (const p of blacks) {
+        this.nightTurnQueue.push({ seat: p.seat, action: 'mafia', city });
+      }
     }
   }
 
@@ -291,7 +291,8 @@ export class GameEngine {
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.SHERIFF) return { ok: false, error: 'Не ваша роль' };
     const t = this.playerBySeat(targetSeat);
-    if (!t?.alive || t.city !== p.city) return { ok: false, error: 'Только свой клан' };
+    if (!t?.alive) return { ok: false, error: 'Цель мертва' };
+    if (t.city === p.city) return { ok: false, error: 'Проверяйте клан противника' };
     this.night.sheriff[p.city] = targetSeat;
     this._completeNightTurn(seat);
     return { ok: true };
@@ -367,8 +368,8 @@ export class GameEngine {
           this.sheriffLastResult = { blocked: true, city };
         } else if (this.night.sheriff[city] != null) {
           const t = this.playerBySeat(this.night.sheriff[city]);
-          const color = this.isBlackRole(t.role) ? 'чёрный' : 'красный';
-          this.sheriffLastResult = { seat: t.seat, name: t.name, color, city };
+          const mafia = t.role === ROLE.MAFIA || t.role === ROLE.DON;
+          this.sheriffLastResult = { seat: t.seat, name: t.name, mafia, city };
         }
       }
     }

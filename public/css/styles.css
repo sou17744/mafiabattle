@@ -426,6 +426,17 @@ button.selected {
   color: #dee2e6;
 }
 
+.role-badge.role-unknown {
+  background: #343a40;
+  color: #868e96;
+  font-size: 0.6rem;
+}
+
+.seat-clan {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
 .player-icon.team-italian .seat-name {
   color: #a5d8ff;
 }
