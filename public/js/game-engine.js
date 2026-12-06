@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=14';
+} from './constants.js?v=15';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -361,13 +361,7 @@ export class GameEngine {
             targetSeat: visitSeat,
           });
           if (prost.isHuman) {
-            this.prostituteLastResult = {
-              seat: visited.seat,
-              name: visited.name,
-              role: visited.role,
-              roleLabel: ROLE_LABELS[visited.role],
-              city: prost.city,
-            };
+            this.prostituteLastResult = this._buildProstituteIntel(prost, visited);
           }
         }
       }
@@ -406,6 +400,42 @@ export class GameEngine {
     }
 
     this.phase = PHASE.DAWN;
+  }
+
+  /** Личный итог визита путаны — см. исключение «окно» в docs/night-algorithms.ru.md */
+  _buildProstituteIntel(prost, visited) {
+    if (visited.role === ROLE.PROSTITUTE && visited.city !== prost.city) {
+      const guestSeat = this.night.prostituteVisit[visited.city];
+      const guest = guestSeat != null ? this.playerBySeat(guestSeat) : null;
+      if (guest) {
+        return {
+          kind: 'window',
+          city: prost.city,
+          name: visited.name,
+          visitedSeat: visited.seat,
+          guestName: guest.name,
+          guestSeat: guest.seat,
+          role: guest.role,
+          roleLabel: ROLE_LABELS[guest.role],
+        };
+      }
+      return {
+        kind: 'window',
+        city: prost.city,
+        name: visited.name,
+        visitedSeat: visited.seat,
+        guestName: null,
+        noGuest: true,
+      };
+    }
+    return {
+      kind: 'direct',
+      city: prost.city,
+      seat: visited.seat,
+      name: visited.name,
+      role: visited.role,
+      roleLabel: ROLE_LABELS[visited.role],
+    };
   }
 
   _logNightSummary(saves, visits) {

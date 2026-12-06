@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=14';
-import { GameEngine } from './game-engine.js?v=14';
+} from './constants.js?v=15';
+import { GameEngine } from './game-engine.js?v=15';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=14';
+} from './bots.js?v=15';
 
 const engine = new GameEngine();
 
@@ -269,7 +269,7 @@ function nightPromptCopy(turn) {
     case 'prostitute':
       return {
         who: `Путана · ${team}`,
-        task: `Выберите живого игрока (свой или чужой клан) — узнаете его роль только вы. ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Визит к любому живому (свой или чужой клан). У чужой путаны — узнаёте роль её гостя этой ночи. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'doctor':
       return {
@@ -466,8 +466,18 @@ function renderProstitute() {
   }
   el.prostituteBox.hidden = false;
   const r = engine.prostituteLastResult;
-  if (!r) el.prostituteBox.textContent = 'Роль посещённого появится в итогах ночи. (Только вы видите.)';
-  else el.prostituteBox.textContent = `Визит: ${r.name} — роль ${r.roleLabel}. (Только вы видите.)`;
+  if (!r) el.prostituteBox.textContent = 'Личный итог ночи появится на рассвете. (Только вы видите.)';
+  else el.prostituteBox.textContent = `${formatProstitutePrivateLine(r)} (Только вы видите.)`;
+}
+
+function formatProstitutePrivateLine(r) {
+  if (r.kind === 'window') {
+    if (r.noGuest) {
+      return `Визит к путане ${r.name} (чужой клан): гость этой ночи не пришёл.`;
+    }
+    return `Визит к путане ${r.name}: за окном гость ${r.guestName} — роль ${r.roleLabel}.`;
+  }
+  return `Визит: ${r.name} — роль ${r.roleLabel}.`;
 }
 
 function renderGameOver() {
@@ -529,7 +539,7 @@ function renderPanel() {
       return;
     }
     const hint = {
-      prostitute: 'Клик по любому живому (оба клана) — визит и узнаёте роль.',
+      prostitute: 'Клик по любому живому. Обычный визит — роль цели; чужая путана — роль её гостя этой ночи.',
       mafia: 'Клик по клану противника — выстрел.',
       doctor: 'Клик по любому живому — лечение.',
       sheriff: 'Клик по клану противника — мафия или нет.',
@@ -650,6 +660,10 @@ function formatDawnSummary() {
   }
   for (const v of s.prostituteVisits) {
     parts.push(`Путана (${CITY_LABELS[v.city]}): посетила ${v.targetName}.`);
+  }
+  const h = human();
+  if (h?.role === ROLE.PROSTITUTE && engine.prostituteLastResult) {
+    parts.push(`Ваш итог: ${formatProstitutePrivateLine(engine.prostituteLastResult)}.`);
   }
   return parts.join(' ');
 }
