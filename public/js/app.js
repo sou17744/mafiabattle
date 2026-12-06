@@ -14,13 +14,13 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=15';
-import { GameEngine } from './game-engine.js?v=15';
+} from './constants.js?v=16';
+import { GameEngine } from './game-engine.js?v=16';
 import {
   runBotForCurrentNightTurn,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=15';
+} from './bots.js?v=16';
 
 const engine = new GameEngine();
 
@@ -274,7 +274,7 @@ function nightPromptCopy(turn) {
     case 'doctor':
       return {
         who: `Доктор · ${team}`,
-        task: `Выберите, кого лечить (любой живой игрок; спасает от выстрела). ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Клик по союзнику в своей команде — кого лечить от возможного выстрела. ${NIGHT_TURN_SECONDS} с на ход.`,
       };
     case 'sheriff':
       return {
@@ -511,9 +511,7 @@ function validTargetsForHuman() {
     return engine.livingInCity(other);
   }
   if (turn.action === 'doctor') {
-    const pool = engine.livingPlayers();
-    if (engine.lastDoctorSelfNight[h.seat]) return pool.filter((p) => p.seat !== h.seat);
-    return pool;
+    return engine.livingInCity(h.city).filter((p) => engine.canDoctorHealTarget(h.seat, p.seat));
   }
   if (turn.action === 'sheriff') {
     const other = h.city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
@@ -541,7 +539,7 @@ function renderPanel() {
     const hint = {
       prostitute: 'Клик по любому живому. Обычный визит — роль цели; чужая путана — роль её гостя этой ночи.',
       mafia: 'Клик по клану противника — выстрел.',
-      doctor: 'Клик по любому живому — лечение.',
+      doctor: 'Клик по союзнику своего клана — лечение от выстрела (с учётом лимитов).',
       sheriff: 'Клик по клану противника — мафия или нет.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint}</p>`;

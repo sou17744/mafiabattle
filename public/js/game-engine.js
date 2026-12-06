@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=15';
+} from './constants.js?v=16';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -58,7 +58,8 @@ export class GameEngine {
       sheriff: { [CITY.NORTH]: null, [CITY.SOUTH]: null },
     };
     this.nightTurnSubmitted = new Set();
-    this.lastDoctorSelfNight = {};
+    this.doctorSelfHealedEver = {};
+    this.doctorHealNightByTarget = {};
     this.dawnDeaths = [];
     this.dawnNightSummary = null;
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
@@ -265,14 +266,36 @@ export class GameEngine {
     return { ok: true };
   }
 
+  /** Ограничения лечения — см. docs/night-algorithms.ru.md (раздел «Доктор»). */
+  canDoctorHealTarget(doctorSeat, targetSeat) {
+    const doc = this.playerBySeat(doctorSeat);
+    const t = this.playerBySeat(targetSeat);
+    if (!doc || doc.role !== ROLE.DOCTOR || !t?.alive) return false;
+    if (t.city !== doc.city) return false;
+    if (targetSeat === doctorSeat && this.doctorSelfHealedEver[doctorSeat]) return false;
+    const byTarget = this.doctorHealNightByTarget[doctorSeat];
+    const lastNight = byTarget?.[targetSeat];
+    if (lastNight != null && this.dayNumber - lastNight < 3) return false;
+    return true;
+  }
+
   submitDoctor(seat, targetSeat) {
     if (!this.canActNight(seat)) return { ok: false, error: 'Не ваш ход' };
     const p = this.playerBySeat(seat);
     if (p.role !== ROLE.DOCTOR) return { ok: false, error: 'Не ваша роль' };
     const t = this.playerBySeat(targetSeat);
     if (!t?.alive) return { ok: false, error: 'Цель должна быть жива' };
-    if (targetSeat === seat && this.lastDoctorSelfNight[seat]) {
-      return { ok: false, error: 'Нельзя лечить себя две ночи подряд' };
+    if (t.city !== p.city) return { ok: false, error: 'Лечите только союзника своей команды' };
+    if (targetSeat === seat && this.doctorSelfHealedEver[seat]) {
+      return { ok: false, error: 'Себя можно лечить не более одного раза за игру' };
+    }
+    const lastNight = this.doctorHealNightByTarget[seat]?.[targetSeat];
+    if (lastNight != null && this.dayNumber - lastNight < 3) {
+      return {
+        ok: false,
+        error:
+          'Этого союзника нельзя лечить: две ночи подряд запрещены, и нельзя снова через одну ночь после прошлого лечения',
+      };
     }
     this.night.heals[p.city] = targetSeat;
     this._completeNightTurn(seat);
@@ -342,11 +365,10 @@ export class GameEngine {
             targetName: target.name,
             targetSeat: healSeat,
           });
-          if (healSeat === doctor.seat) this.lastDoctorSelfNight[doctor.seat] = true;
-          else this.lastDoctorSelfNight[doctor.seat] = false;
+          if (!this.doctorHealNightByTarget[doctor.seat]) this.doctorHealNightByTarget[doctor.seat] = {};
+          this.doctorHealNightByTarget[doctor.seat][healSeat] = this.dayNumber;
+          if (healSeat === doctor.seat) this.doctorSelfHealedEver[doctor.seat] = true;
         }
-      } else if (doctor) {
-        this.lastDoctorSelfNight[doctor.seat] = false;
       }
 
       const visitSeat = this.night.prostituteVisit[city];
