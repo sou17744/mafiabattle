@@ -12,14 +12,12 @@ import {
   NIGHT_TURN_SECONDS,
   SIDE,
   roleSide,
-  CHAIR_COST,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
 } from './constants.js';
 import { GameEngine } from './game-engine.js';
 import {
   runBotForCurrentNightTurn,
-  runAllBotChairBuys,
   runAllBotNominations,
   runAllBotLynchVotes,
 } from './bots.js';
@@ -85,11 +83,6 @@ function onPhaseTimeout() {
   switch (engine.phase) {
     case PHASE.DAWN:
       engine.advanceFromDawn();
-      render();
-      break;
-    case PHASE.TEAM_TALK:
-      runAllBotChairBuys(engine);
-      engine.beginDayNominate();
       render();
       break;
     case PHASE.DAY_NOMINATE:
@@ -231,7 +224,6 @@ function render() {
   renderTimers();
 
   if (engine.phase === PHASE.NIGHT) maybeRunNightBot();
-  if (engine.phase === PHASE.TEAM_TALK) runAllBotChairBuys(engine);
   if (engine.phase === PHASE.DAY_NOMINATE) runAllBotNominations(engine);
   if (engine.phase === PHASE.DAY_VOTE) {
     if (engine.lynchVotesComplete(CITY.NORTH) && engine.lynchVotesComplete(CITY.SOUTH)) {
@@ -399,12 +391,6 @@ function renderCityGrid(city, container) {
     const badge = roleBadgeText(p);
     const hideRole = p.alive && p.role !== ROLE.DON && p.city !== humanCity();
     const avatar = avatarGlyph(city, p.role, hideRole);
-    let chair = '';
-    if (p.chairRentedBy != null) {
-      const buyer = engine.playerBySeat(p.chairRentedBy);
-      chair = `<span class="chair-tag">стул: ${buyer?.name}</span>`;
-    }
-
     card.innerHTML = `
       <div class="icon-avatar" aria-hidden="true">${avatar}</div>
       ${badge ? `<span class="role-badge role-${p.role}">${badge}</span>` : '<span class="role-badge role-unknown">Соперник</span>'}
@@ -412,8 +398,6 @@ function renderCityGrid(city, container) {
       <span class="seat-name">${p.name}${p.role === ROLE.DON ? ' ★' : ''}</span>
       <span class="seat-clan">${TEAM[city].short}</span>
       <span class="seat-meta">${p.alive ? 'в игре' : 'выбыл'}</span>
-      <span class="tokens">${p.alive ? `🪙 ${p.tokens}` : ''}</span>
-      ${chair}
     `;
 
     card.addEventListener('click', () => {
@@ -447,7 +431,6 @@ function renderRoleCard() {
   el.roleCard.innerHTML = `
     <h3>${TEAM[h.city].emblem} ${TEAM[h.city].label}</h3>
     <p><strong>${ROLE_LABELS[h.role]}</strong> — ${ROLE_HELP[h.role]}</p>
-    <p class="tokens-line">Жетоны: ${h.tokens}</p>
   `;
 }
 
@@ -560,25 +543,6 @@ function renderPanel() {
 
   const city = h.city;
 
-  if (engine.phase === PHASE.TEAM_TALK && h.alive && !engine.cityWinner[city]) {
-    el.panel.innerHTML = `<p>Аренда стула (${CITY_LABELS[city]}): ${CHAIR_COST} жетона, макс. 2 в день. Клик по своему городу не здесь — выберите игрока в таблице ${CITY_LABELS[city]}.</p>`;
-    const wrap = document.createElement('div');
-    wrap.className = 'target-grid';
-    for (const p of engine.livingInCity(city)) {
-      if (p.seat === h.seat || p.chairRentedBy != null) continue;
-      const btn = document.createElement('button');
-      btn.textContent = p.name;
-      btn.addEventListener('click', () => {
-        const res = engine.buyChair(h.seat, p.seat);
-        if (!res.ok) alert(res.error);
-        else render();
-      });
-      wrap.appendChild(btn);
-    }
-    el.panel.appendChild(wrap);
-    return;
-  }
-
   if (engine.phase === PHASE.DAY_NOMINATE && h.alive && !engine.cityWinner[city]) {
     if (engine.nominations[city][h.seat] !== undefined) {
       el.panel.innerHTML = '<p>Выдвижение отправлено.</p>';
@@ -611,10 +575,6 @@ function renderPanel() {
   }
 
   if (engine.phase === PHASE.DAY_VOTE && h.alive && !engine.cityWinner[city]) {
-    if (h.chairRentedBy != null) {
-      el.panel.innerHTML = '<p>Ваш голос копирует арендатор стула.</p>';
-      return;
-    }
     if (engine.lynchVotes[city][h.seat] !== undefined) {
       el.panel.innerHTML = '<p>Голос отправлен.</p>';
       return;
@@ -629,10 +589,7 @@ function renderPanel() {
       btn.addEventListener('click', () => {
         const res = engine.castLynchVote(h.seat, s);
         if (!res.ok) alert(res.error);
-        else {
-          castChairProxyVotesHuman();
-          render();
-        }
+        else render();
       });
       wrap.appendChild(btn);
     }
@@ -640,7 +597,6 @@ function renderPanel() {
     abstain.textContent = 'Воздержаться';
     abstain.addEventListener('click', () => {
       engine.castLynchVote(h.seat, null);
-      castChairProxyVotesHuman();
       render();
     });
     el.panel.appendChild(wrap);
@@ -653,20 +609,10 @@ function renderPanel() {
       engine.dawnDeaths.length > 0
         ? `Рассвет: ${engine.dawnDeaths.map((d) => d.name).join(', ')} погибли.`
         : 'Рассвет: без смертей.',
-    [PHASE.DAY_DEBATE]: 'Спор в вашем городе. Магазин закрыт.',
+    [PHASE.DAY_DEBATE]: 'Спор в вашем городе.',
     [PHASE.DAY_RESULT]: 'Итог дня в обоих городах.',
   };
   el.panel.innerHTML = `<p>${hints[engine.phase] || 'Ждите следующей фазы.'}</p>`;
-}
-
-function castChairProxyVotesHuman() {
-  const h = human();
-  if (!h) return;
-  for (const p of engine.livingInCity(h.city)) {
-    if (p.chairRentedBy === h.seat) {
-      engine.castChairProxyVote(h.seat, engine.lynchVotes[h.city][h.seat]);
-    }
-  }
 }
 
 function escapeHtml(s) {

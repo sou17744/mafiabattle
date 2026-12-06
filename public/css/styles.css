@@ -125,17 +125,10 @@ body {
   margin: 0.25rem 0;
 }
 
-.seat-meta,
-.tokens {
+.seat-meta {
   font-size: 0.85rem;
   color: var(--muted);
   margin: 0.15rem 0;
-}
-
-.chair-tag {
-  font-size: 0.8rem;
-  color: var(--accent);
-  margin: 0.35rem 0 0;
 }
 
 .card {
@@ -239,10 +232,6 @@ button.selected {
   margin-top: 1.5rem;
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-.tokens-line {
-  font-weight: 600;
 }
 
 .lobby-cities {

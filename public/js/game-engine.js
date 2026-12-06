@@ -5,10 +5,6 @@ import {
   SIDE,
   roleSide,
   PHASE,
-  TOKEN_START,
-  TOKEN_MORNING_BONUS,
-  CHAIR_COST,
-  MAX_CHAIRS_PER_DAY,
   BOT_NAMES,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
@@ -66,8 +62,6 @@ export class GameEngine {
     this.dawnDeaths = [];
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
     this.lynchVotes = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
-    this.chairRentalsToday = { [CITY.NORTH]: [], [CITY.SOUTH]: [] };
-    this.chairsTodayCount = { [CITY.NORTH]: 0, [CITY.SOUTH]: 0 };
     this.sheriffLastResult = null;
     this.cityWinner = { [CITY.NORTH]: null, [CITY.SOUTH]: null };
     this.winner = null;
@@ -137,8 +131,6 @@ export class GameEngine {
           role,
           alive: true,
           isHuman,
-          tokens: TOKEN_START,
-          chairRentedBy: null,
         });
         if (role === ROLE.DON) this.donSeatByCity[city] = seat;
       }
@@ -168,10 +160,6 @@ export class GameEngine {
       dawnDeaths: [...this.dawnDeaths],
       nominations: { [CITY.NORTH]: { ...this.nominations[CITY.NORTH] }, [CITY.SOUTH]: { ...this.nominations[CITY.SOUTH] } },
       lynchVotes: { [CITY.NORTH]: { ...this.lynchVotes[CITY.NORTH] }, [CITY.SOUTH]: { ...this.lynchVotes[CITY.SOUTH] } },
-      chairRentalsToday: {
-        [CITY.NORTH]: [...this.chairRentalsToday[CITY.NORTH]],
-        [CITY.SOUTH]: [...this.chairRentalsToday[CITY.SOUTH]],
-      },
       sheriffLastResult: this.sheriffLastResult,
       cityWinner: { ...this.cityWinner },
       winner: this.winner,
@@ -374,14 +362,12 @@ export class GameEngine {
       }
     }
 
-    this._clearChairs();
     this._checkAllCityWins('dawn');
     if (this.winner) {
       this.phase = PHASE.GAME_OVER;
       return;
     }
 
-    this._morningTokens();
     this.phase = PHASE.DAWN;
   }
 
@@ -417,52 +403,9 @@ export class GameEngine {
     return null;
   }
 
-  _morningTokens() {
-    for (const p of this.livingPlayers()) p.tokens += TOKEN_MORNING_BONUS;
-  }
-
-  _clearChairs() {
-    for (const p of this.players) p.chairRentedBy = null;
-  }
-
-  beginTeamTalk() {
-    this.phase = PHASE.TEAM_TALK;
-    this.chairRentalsToday = { [CITY.NORTH]: [], [CITY.SOUTH]: [] };
-    this.chairsTodayCount = { [CITY.NORTH]: 0, [CITY.SOUTH]: 0 };
-    this.addLog('Командный разговор: магазин стульев открыт в обоих городах.');
-  }
-
-  buyChair(buyerSeat, targetSeat) {
-    if (this.phase !== PHASE.TEAM_TALK) return { ok: false, error: 'Магазин закрыт' };
-    if (buyerSeat === targetSeat) return { ok: false, error: 'Свой стул купить нельзя' };
-    const buyer = this.playerBySeat(buyerSeat);
-    const target = this.playerBySeat(targetSeat);
-    if (!buyer?.alive || !target?.alive) return { ok: false, error: 'Мёртвые не торгуют' };
-    if (buyer.city !== target.city) return { ok: false, error: 'Стул только в своём городе' };
-    const city = buyer.city;
-    if (buyer.tokens < CHAIR_COST) return { ok: false, error: 'Не хватает жетонов' };
-    if (this.chairsTodayCount[city] >= MAX_CHAIRS_PER_DAY) {
-      return { ok: false, error: 'Лимит аренд на сегодня (2) в городе' };
-    }
-    if (target.chairRentedBy != null) return { ok: false, error: 'Стул уже арендован' };
-    buyer.tokens -= CHAIR_COST;
-    target.chairRentedBy = buyerSeat;
-    this.chairRentalsToday[city].push({ buyer: buyerSeat, target: targetSeat });
-    this.chairsTodayCount[city] += 1;
-    this.addLog(`Аренда (${CITY_LABELS[city]}): ${buyer.name} → стул ${target.name}.`);
-    return { ok: true };
-  }
-
   beginDayNominate() {
     this.phase = PHASE.DAY_NOMINATE;
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
-    for (const city of [CITY.NORTH, CITY.SOUTH]) {
-      for (const { buyer, target } of this.chairRentalsToday[city]) {
-        const b = this.playerBySeat(buyer);
-        const t = this.playerBySeat(target);
-        this.addLog(`(${CITY_LABELS[city]}) ${b.name} сел на стул ${t.name}`);
-      }
-    }
     this.addLog(`День ${this.dayNumber}: выдвижение в обоих городах.`);
   }
 
@@ -516,7 +459,6 @@ export class GameEngine {
     if (!p?.alive) return { ok: false, error: 'Вы мертвы' };
     const city = p.city;
     if (this.lynchVotes[city][seat] != null) return { ok: false, error: 'Уже проголосовали' };
-    if (p.chairRentedBy != null) return { ok: false, error: 'Голос копирует арендатор стула' };
     if (targetSeat != null) {
       const nominees = this._nomineeSet(city);
       if (!nominees.has(targetSeat) && nominees.size > 0) {
@@ -527,20 +469,11 @@ export class GameEngine {
     return { ok: true };
   }
 
-  castChairProxyVote(buyerSeat, targetSeat) {
-    const buyer = this.playerBySeat(buyerSeat);
-    if (!buyer?.alive) return;
-    const seated = this.players.find((p) => p.alive && p.chairRentedBy === buyerSeat);
-    if (!seated) return;
-    this.lynchVotes[buyer.city][seated.seat] = targetSeat;
-  }
-
   resolveLynchForCity(city) {
     if (this.cityWinner[city]) return;
     const votes = {};
     for (const p of this.livingInCity(city)) {
-      let choice = this.lynchVotes[city][p.seat];
-      if (p.chairRentedBy != null) choice = this.lynchVotes[city][p.chairRentedBy];
+      const choice = this.lynchVotes[city][p.seat];
       if (choice == null) continue;
       votes[choice] = (votes[choice] || 0) + 1;
     }
@@ -612,8 +545,6 @@ export class GameEngine {
     this.dawnDeaths = [];
     this.nominations = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
     this.lynchVotes = { [CITY.NORTH]: {}, [CITY.SOUTH]: {} };
-    this.chairRentalsToday = { [CITY.NORTH]: [], [CITY.SOUTH]: [] };
-    this.chairsTodayCount = { [CITY.NORTH]: 0, [CITY.SOUTH]: 0 };
     this._startNightQueue();
     this.addLog(`Ночь ${this.dayNumber}.`);
   }
@@ -623,7 +554,7 @@ export class GameEngine {
       this.phase = PHASE.GAME_OVER;
       return;
     }
-    this.beginTeamTalk();
+    this.beginDayNominate();
   }
 
   advanceFromDayResult() {
@@ -645,7 +576,6 @@ export class GameEngine {
   lynchVotesComplete(city) {
     for (const p of this.livingInCity(city)) {
       if (this.cityWinner[city]) return true;
-      if (p.chairRentedBy != null) continue;
       if (this.lynchVotes[city][p.seat] === undefined) return false;
     }
     return true;

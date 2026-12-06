@@ -74,7 +74,6 @@ export const PHASE = {
   LOBBY: 'lobby',
   NIGHT: 'night',
   DAWN: 'dawn',
-  TEAM_TALK: 'team_talk',
   DAY_NOMINATE: 'day_nominate',
   DAY_DEBATE: 'day_debate',
   DAY_VOTE: 'day_vote',
@@ -86,7 +85,6 @@ export const PHASE_LABELS = {
   [PHASE.LOBBY]: 'Выбор места',
   [PHASE.NIGHT]: 'Ночь',
   [PHASE.DAWN]: 'Рассвет',
-  [PHASE.TEAM_TALK]: 'Командный разговор',
   [PHASE.DAY_NOMINATE]: 'Выдвижение',
   [PHASE.DAY_DEBATE]: 'Спор',
   [PHASE.DAY_VOTE]: 'Голосование',
@@ -98,7 +96,6 @@ export const NIGHT_TURN_SECONDS = 60;
 
 export const PHASE_DURATIONS = {
   [PHASE.DAWN]: 10,
-  [PHASE.TEAM_TALK]: 120,
   [PHASE.DAY_NOMINATE]: 40,
   [PHASE.DAY_DEBATE]: 90,
   [PHASE.DAY_VOTE]: 30,
@@ -107,11 +104,6 @@ export const PHASE_DURATIONS = {
 
 export const PLAYERS_PER_CITY = 9;
 export const TOTAL_PLAYERS = 18;
-
-export const TOKEN_START = 3;
-export const TOKEN_MORNING_BONUS = 1;
-export const CHAIR_COST = 3;
-export const MAX_CHAIRS_PER_DAY = 2;
 
 export const BOT_NAMES = [
   'Аня',

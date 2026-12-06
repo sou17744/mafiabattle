@@ -1,4 +1,4 @@
-import { ROLE, CITY, CHAIR_COST } from './constants.js';
+import { ROLE, CITY } from './constants.js';
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -50,22 +50,6 @@ export function runBotForCurrentNightTurn(engine) {
   botNightTurn(engine, engine.currentNightTurn());
 }
 
-export function botBuyChair(engine, seat) {
-  const p = engine.playerBySeat(seat);
-  if (!p?.alive || p.isHuman) return;
-  const city = p.city;
-  if (p.tokens < CHAIR_COST) return;
-  if (engine.chairsTodayCount[city] >= 2) return;
-  const targets = engine.livingInCity(city).filter((t) => t.seat !== seat && t.chairRentedBy == null);
-  if (!targets.length) return;
-  if (Math.random() < 0.35) engine.buyChair(seat, pickRandom(targets).seat);
-}
-
-export function runAllBotChairBuys(engine) {
-  const order = [...engine.livingPlayers()].filter((p) => !p.isHuman).sort(() => Math.random() - 0.5);
-  for (const p of order) botBuyChair(engine, p.seat);
-}
-
 export function botNominate(engine, seat) {
   const p = engine.playerBySeat(seat);
   if (!p?.alive || p.isHuman) return;
@@ -98,7 +82,6 @@ export function botLynchVote(engine, seat) {
   const p = engine.playerBySeat(seat);
   if (!p?.alive || p.isHuman) return;
   if (engine.cityWinner[p.city]) return;
-  if (p.chairRentedBy != null) return;
   const city = p.city;
   const nominees = new Set(Object.values(engine.nominations[city]).filter((v) => v != null));
   if (!nominees.size) {
@@ -112,29 +95,12 @@ export function botLynchVote(engine, seat) {
   engine.castLynchVote(seat, pickRandom([...nominees]));
 }
 
-export function botChairProxyVotes(engine, city) {
-  for (const p of engine.livingInCity(city)) {
-    if (p.chairRentedBy == null) continue;
-    const buyer = engine.playerBySeat(p.chairRentedBy);
-    if (!buyer?.alive || buyer.isHuman) continue;
-    if (engine.lynchVotes[city][buyer.seat] != null) {
-      engine.castChairProxyVote(buyer.seat, engine.lynchVotes[city][buyer.seat]);
-      continue;
-    }
-    const nominees = new Set(Object.values(engine.nominations[city]).filter((v) => v != null));
-    const t = nominees.size ? pickRandom([...nominees]) : null;
-    engine.castLynchVote(buyer.seat, t);
-    engine.castChairProxyVote(buyer.seat, t);
-  }
-}
-
 export function runAllBotLynchVotes(engine) {
   for (const city of [CITY.NORTH, CITY.SOUTH]) {
     for (const p of engine.livingInCity(city)) {
-      if (!p.isHuman && p.chairRentedBy == null && engine.lynchVotes[city][p.seat] === undefined) {
+      if (!p.isHuman && engine.lynchVotes[city][p.seat] === undefined) {
         botLynchVote(engine, p.seat);
       }
     }
-    botChairProxyVotes(engine, city);
   }
 }
