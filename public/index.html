@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <title>Два стола — Мафия vs Якудза</title>
-    <link rel="stylesheet" href="/css/styles.css?v=21" />
+    <link rel="stylesheet" href="/css/styles.css?v=22" />
   </head>
   <body class="versus-screen">
     <header class="top">
@@ -45,8 +45,18 @@
       </details>
     </section>
 
+    <div
+      id="night-hint-popup"
+      class="night-hint-popup"
+      hidden
+      role="status"
+      aria-live="polite"
+    >
+      <p id="night-hint-popup-phase" class="night-hint-popup-phase"></p>
+      <p id="night-hint-popup-action" class="night-hint-popup-action"></p>
+    </div>
+
     <main id="main-game" hidden>
-      <div id="night-hint-popup" class="night-hint-popup" hidden role="status" aria-live="polite"></div>
       <div id="night-prompt" class="night-prompt card" hidden>
         <p class="night-prompt-label">Ночное действие</p>
         <p id="night-prompt-who" class="night-prompt-who"></p>
@@ -88,6 +98,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=21"></script>
+    <script type="module" src="/js/app.js?v=22"></script>
   </body>
 </html>

@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=21';
-import { GameEngine } from './game-engine.js?v=21';
+} from './constants.js?v=22';
+import { GameEngine } from './game-engine.js?v=22';
 import {
   runBotForCurrentNightTurn,
   runMafiaUnanimousBots,
   runAllBotNominations,
   runAllBotLynchVotes,
-} from './bots.js?v=21';
+} from './bots.js?v=22';
 
 const engine = new GameEngine();
 
@@ -57,6 +57,8 @@ const el = {
   nightPromptTask: document.getElementById('night-prompt-task'),
   nightPromptTimer: document.getElementById('night-prompt-timer'),
   nightHintPopup: document.getElementById('night-hint-popup'),
+  nightHintPhase: document.getElementById('night-hint-popup-phase'),
+  nightHintAction: document.getElementById('night-hint-popup-action'),
 };
 
 function human() {
@@ -352,49 +354,105 @@ function nightTurnDurationSeconds() {
   return NIGHT_TURN_SECONDS;
 }
 
-function humanNightHintText() {
-  if (!humanNightActionActive()) return null;
+function humanDayActionActive() {
   const h = human();
-  if (!h) return null;
-  const turn = engine.currentNightTurn();
-  if (turn?.action === 'mafia_unanimous' && h.role === ROLE.MAFIA) {
-    return 'Мафия: выберите цель';
+  if (!h?.alive) return false;
+  const city = h.city;
+  if (engine.cityWinner[city]) return false;
+  if (engine.phase === PHASE.DAY_NOMINATE) {
+    return engine.nominations[city][h.seat] === undefined;
   }
-  switch (h.role) {
-    case ROLE.PROSTITUTE:
-      return 'Путана: кого посетить';
-    case ROLE.DOCTOR:
-      return 'Доктор: кого лечить';
-    case ROLE.SHERIFF:
-      return 'Шериф: кого проверить';
-    case ROLE.MAFIA:
+  if (engine.phase === PHASE.DAY_VOTE) {
+    return engine.lynchVotes[city][h.seat] === undefined;
+  }
+  return false;
+}
+
+function humanTurnHintActive() {
+  return humanNightActionActive() || humanDayActionActive();
+}
+
+/** Строка фазы для всплывающей подсказки (обновляется каждый ход/фазу). */
+function humanTurnHintPhaseLine() {
+  if (engine.phase === PHASE.NIGHT) {
+    const turn = engine.currentNightTurn();
+    if (!turn) return 'Ночь';
+    const byAction = {
+      prostitute: 'Ночь — фаза путаны',
+      mafia_unanimous: 'Ночь — фаза мафии',
+      doctor: 'Ночь — фаза доктора',
+      doctor_blocked: 'Ночь — фаза доктора',
+      sheriff: 'Ночь — фаза шерифа',
+      sheriff_blocked: 'Ночь — фаза шерифа',
+    };
+    return byAction[turn.action] ?? 'Ночь';
+  }
+  if (engine.phase === PHASE.DAY_NOMINATE) return 'День — выдвижение';
+  if (engine.phase === PHASE.DAY_DEBATE) return 'День — спор';
+  if (engine.phase === PHASE.DAY_VOTE) return 'День — голосование';
+  if (engine.phase === PHASE.DAY_RESULT) return 'День — итог дня';
+  return null;
+}
+
+function humanTurnHintActionLine() {
+  if (humanNightActionActive()) {
+    const h = human();
+    if (!h) return null;
+    const turn = engine.currentNightTurn();
+    if (turn?.action === 'mafia_unanimous' && h.role === ROLE.MAFIA) {
       return 'Мафия: выберите цель';
-    default:
-      return null;
+    }
+    switch (h.role) {
+      case ROLE.PROSTITUTE:
+        return 'Путана: кого посетить';
+      case ROLE.DOCTOR:
+        return 'Доктор: кого лечить';
+      case ROLE.SHERIFF:
+        return 'Шериф: кого проверить';
+      case ROLE.MAFIA:
+        return 'Мафия: выберите цель';
+      default:
+        return null;
+    }
   }
+  if (humanDayActionActive()) {
+    if (engine.phase === PHASE.DAY_NOMINATE) return 'Выдвиньте кандидата';
+    if (engine.phase === PHASE.DAY_VOTE) return 'Проголосуйте за кандидата';
+  }
+  return null;
 }
 
 function renderNightHintPopup() {
   const popup = el.nightHintPopup;
   if (!popup) return;
-  if (engine.phase !== PHASE.NIGHT) {
+  if (!humanTurnHintActive()) {
     popup.hidden = true;
+    popup.classList.remove('night-hint-popup--show');
     return;
   }
-  const text = humanNightHintText();
-  if (!text) {
+  const phaseLine = humanTurnHintPhaseLine();
+  const actionLine = humanTurnHintActionLine();
+  if (!phaseLine || !actionLine) {
     popup.hidden = true;
+    popup.classList.remove('night-hint-popup--show');
     return;
   }
-  const key = `${engine.nightTurnIndex}:${engine.currentNightTurn()?.action}:${text}`;
-  popup.textContent = text;
+  if (el.nightHintPhase) el.nightHintPhase.textContent = phaseLine;
+  if (el.nightHintAction) el.nightHintAction.textContent = actionLine;
   popup.hidden = false;
+
+  const turn = engine.currentNightTurn();
+  const key =
+    engine.phase === PHASE.NIGHT
+      ? `${engine.phase}:${engine.nightTurnIndex}:${turn?.action}:${phaseLine}:${actionLine}`
+      : `${engine.phase}:${engine.dayNumber}:${phaseLine}:${actionLine}`;
+
   if (key !== lastNightHintKey) {
     lastNightHintKey = key;
     popup.classList.remove('night-hint-popup--show');
     void popup.offsetWidth;
-    popup.classList.add('night-hint-popup--show');
   }
+  popup.classList.add('night-hint-popup--show');
 }
 
 function renderNightPrompt() {

@@ -433,23 +433,37 @@ button.selected {
 
 .night-hint-popup {
   position: fixed;
-  top: 5.5rem;
+  top: 6.75rem;
   left: 50%;
   transform: translateX(-50%) translateY(-1rem);
   z-index: 100;
-  padding: 0.85rem 1.35rem;
+  padding: 0.75rem 1.35rem;
   border-radius: 12px;
   background: linear-gradient(135deg, #1e3a5f 0%, #2b5278 100%);
   border: 2px solid var(--accent);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
-  font-size: 1.15rem;
-  font-weight: 700;
   text-align: center;
   opacity: 0;
   pointer-events: none;
   transition:
     opacity 0.25s ease,
     transform 0.25s ease;
+}
+
+.night-hint-popup-phase {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b8d4f0;
+}
+
+.night-hint-popup-action {
+  margin: 0.35rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #fff;
 }
 
 .night-hint-popup--show {
