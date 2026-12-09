@@ -1,5 +1,5 @@
 /** Автоходы только для неигровых мест (без ИИ): пропуск / воздержание. */
-import { CITY, PHASE } from './constants.js?v=30';
+import { CITY, PHASE } from './constants.js?v=31';
 
 function oppositeCity(city) {
   return city === CITY.NORTH ? CITY.SOUTH : CITY.NORTH;
