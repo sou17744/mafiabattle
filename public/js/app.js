@@ -15,14 +15,14 @@ import {
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=30';
-import { GameEngine } from './game-engine.js?v=30';
+} from './constants.js?v=31';
+import { GameEngine } from './game-engine.js?v=31';
 import {
   runUncontrolledNightTurn,
   runMafiaUnanimousAuto,
   runAllUncontrolledNominations,
   runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=30';
+} from './auto-side.js?v=31';
 
 const engine = new GameEngine();
 
@@ -408,7 +408,7 @@ function nightPromptCopy(turn) {
   }
 }
 
-/** Активный экран сейчас должен совершить ночное действие (таймер 60 с). */
+/** Активный экран сейчас должен совершить ночное действие (таймер NIGHT_TURN_SECONDS). */
 function humanNightActionActive() {
   if (engine.twoHumanMode) return engine.viewerActsNight();
   const h = human();

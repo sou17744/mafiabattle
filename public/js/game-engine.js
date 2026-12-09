@@ -8,7 +8,7 @@ import {
   PHASE,
   BOT_NAMES,
   PLAYERS_PER_CITY,
-} from './constants.js?v=30';
+} from './constants.js?v=31';
 
 function shuffle(arr) {
   const a = [...arr];
@@ -895,7 +895,7 @@ export class GameEngine {
   }
 
   _completeNightTurn(seat, skipped = false) {
-    const humanActed = Boolean(this.twoHumanMode && !skipped && this.controlledBy(seat));
+    const humanControlled = Boolean(this.twoHumanMode && this.controlledBy(seat));
     this.nightTurnSubmitted.add(seat);
     if (!skipped) {
       const p = this.playerBySeat(seat);
@@ -907,7 +907,7 @@ export class GameEngine {
       }
     }
     this._advanceNightTurnAfterPhase();
-    if (humanActed) this.setPendingHandoffToActiveTeam();
+    if (humanControlled) this.setPendingHandoffToActiveTeam();
   }
 
   resolveNight() {

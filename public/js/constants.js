@@ -95,7 +95,7 @@ export const PHASE_LABELS = {
   [PHASE.GAME_OVER]: 'Конец игры',
 };
 
-export const NIGHT_TURN_SECONDS = 60;
+export const NIGHT_TURN_SECONDS = 10;
 /** Общий таймер трёх мафий одной команды на единогласную цель. */
 export const MAFIA_VOTE_SECONDS = 10;
 
