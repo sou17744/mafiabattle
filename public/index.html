@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <title>Два стола — Мафия vs Якудза</title>
-    <link rel="stylesheet" href="/css/styles.css?v=31" />
+    <link rel="stylesheet" href="/css/styles.css?v=46" />
   </head>
   <body class="versus-screen phase-theme--day">
     <header class="top">
@@ -24,6 +24,7 @@
         <button type="button" id="skip-phase-btn" class="ghost">Завершить фазу / ход</button>
       </div>
       <p id="counts"></p>
+      <div id="dawn-sheriff-banner" class="dawn-sheriff-banner" hidden></div>
     </header>
 
     <section id="lobby" class="lobby">
@@ -42,8 +43,8 @@
       <details class="rules-hint">
         <summary>Кратко о правилах</summary>
         <ul>
-          <li>A: путана, доктор, шериф, мирные (Север). B: Дон и мафия (Юг).</li>
-          <li>Ночь: путана → мафия → доктор → шериф. День: выдвижение в чужой клан.</li>
+          <li>A играет Север, B играет Юг. Ночь по 60 с: путана A, путана B, выстрел A, выстрел B, доктор A, доктор B, шериф A, шериф B.</li>
+          <li>Шериф спрашивает приложение про одного соперника. Ответ: «Да, это мафия» или «Вы ошиблись: не мафия».</li>
           <li>Правила: docs/night-algorithms.ru.md</li>
         </ul>
       </details>
@@ -74,7 +75,7 @@
         <p class="night-prompt-label">Ночное действие</p>
         <p id="night-prompt-who" class="night-prompt-who"></p>
         <p id="night-prompt-task" class="night-prompt-task"></p>
-        <p class="night-prompt-timer-line">Осталось: <span id="night-prompt-timer" class="night-prompt-timer">10 с</span></p>
+        <p class="night-prompt-timer-line">Осталось: <span id="night-prompt-timer" class="night-prompt-timer">60 с</span></p>
       </div>
       <div class="versus-banner">
         <span class="team-italian-banner">🇮🇹 Мафия</span>
@@ -120,6 +121,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/app.js?v=31"></script>
+    <script type="module" src="/js/app.js?v=46"></script>
   </body>
 </html>

@@ -10,19 +10,20 @@ import {
   PHASE_LABELS,
   PHASE_DURATIONS,
   NIGHT_TURN_SECONDS,
-  MAFIA_VOTE_SECONDS,
+  SHERIFF_ANSWER_YES,
+  SHERIFF_ANSWER_NO,
   SIDE,
   roleSide,
   PLAYERS_PER_CITY,
   TOTAL_PLAYERS,
-} from './constants.js?v=31';
-import { GameEngine } from './game-engine.js?v=31';
+} from './constants.js?v=46';
+import { GameEngine } from './game-engine.js?v=46';
 import {
   runUncontrolledNightTurn,
   runMafiaUnanimousAuto,
   runAllUncontrolledNominations,
   runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=31';
+} from './auto-side.js?v=46';
 
 const engine = new GameEngine();
 
@@ -42,6 +43,7 @@ const el = {
   nightTurn: document.getElementById('night-turn-label'),
   donHeader: document.getElementById('don-header'),
   counts: document.getElementById('counts'),
+  dawnSheriff: document.getElementById('dawn-sheriff-banner'),
   seatsNorth: document.getElementById('seats-north'),
   seatsSouth: document.getElementById('seats-south'),
   log: document.getElementById('log'),
@@ -273,6 +275,15 @@ function render() {
 
   el.lobby.hidden = true;
   document.getElementById('main-game').hidden = false;
+  if (
+    engine.twoHumanMode &&
+    (engine.phase === PHASE.NIGHT ||
+      engine.phase === PHASE.DAY_NOMINATE ||
+      engine.phase === PHASE.DAY_VOTE) &&
+    engine.viewingPlayer !== engine.activeTeam
+  ) {
+    engine.viewingPlayer = engine.activeTeam;
+  }
   el.gameOver.hidden =
     engine.phase !== PHASE.GAME_OVER || Boolean(engine.roundSummary);
   if (el.viewSwitch) {
@@ -332,6 +343,7 @@ function render() {
   if (engine.phase === PHASE.NIGHT && engine.twoHumanMode) {
     engine.syncNightActiveTeam();
   }
+  renderDawnSheriffPrompt();
 }
 
 function maybeRunNightBot() {
@@ -374,7 +386,7 @@ function nightPromptCopy(turn) {
   if (turn.action === 'mafia_unanimous') {
     return {
       who: `Мафия · ${TEAM[turn.city].label}`,
-      task: `Три мафиози: единогласный клик по одной цели чужого клана за ${MAFIA_VOTE_SECONDS} с, иначе холостой.`,
+      task: `Выстрел команды только в чужую команду. Своих выбрать нельзя. ${NIGHT_TURN_SECONDS} с.`,
     };
   }
   if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') {
@@ -391,24 +403,24 @@ function nightPromptCopy(turn) {
     case 'prostitute':
       return {
         who: `Путана · ${team}`,
-        task: `Визит к любому живому (свой или чужой клан). У чужой путаны — узнаёте роль её гостя этой ночи. ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Выберите гостя и засните. ${NIGHT_TURN_SECONDS} с.`,
       };
     case 'doctor':
       return {
         who: `Доктор · ${team}`,
-        task: `Клик по союзнику в своей команде — кого лечить от возможного выстрела. ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Лечите только свою команду, затем засните. ${NIGHT_TURN_SECONDS} с.`,
       };
     case 'sheriff':
       return {
         who: `Шериф · ${team}`,
-        task: `Клик по одной иконке чужой команды — ответ: мафия или нет (одна проверка за ночь). ${NIGHT_TURN_SECONDS} с на ход.`,
+        task: `Спросите про одного игрока чужой команды: это мафия? Ответ только вам. ${NIGHT_TURN_SECONDS} с.`,
       };
     default:
       return { who: team, task: '' };
   }
 }
 
-/** Активный экран сейчас должен совершить ночное действие (таймер NIGHT_TURN_SECONDS). */
+/** Активный экран сейчас должен совершить ночное действие (таймер 60 с). */
 function humanNightActionActive() {
   if (engine.twoHumanMode) return engine.viewerActsNight();
   const h = human();
@@ -431,10 +443,6 @@ function humanWaitingOnMafiaVote() {
 }
 
 function nightTurnDurationSeconds() {
-  const turn = engine.currentNightTurn();
-  if (!turn) return NIGHT_TURN_SECONDS;
-  if (humanNightActionActive()) return NIGHT_TURN_SECONDS;
-  if (turn.action === 'mafia_unanimous') return MAFIA_VOTE_SECONDS;
   return NIGHT_TURN_SECONDS;
 }
 
@@ -570,14 +578,57 @@ function renderTurnHandoffPopup() {
       lastHandoffShown = '';
       handoffClearTimer = null;
       renderTurnHandoffPopup();
-    }, 5500);
+    }, 5000);
   } else {
     popup.classList.add('turn-handoff-popup--show');
   }
 }
 
+function formatSheriffCheck(r) {
+  if (!r) return '';
+  const answer = r.answer || (r.mafia ? SHERIFF_ANSWER_YES : SHERIFF_ANSWER_NO);
+  return `Проверка шерифа: ${r.name} — ${answer}.`;
+}
+
+function bothSheriffDawnLines() {
+  if (!engine.twoHumanMode) {
+    const one = formatSheriffCheck(engine.sheriffLastResult);
+    return one ? [one] : [];
+  }
+  const lines = [];
+  const north = formatSheriffCheck(engine.sheriffResultByCity?.[CITY.NORTH]);
+  const south = formatSheriffCheck(engine.sheriffResultByCity?.[CITY.SOUTH]);
+  if (north) lines.push(`Игрок A — ${north}`);
+  if (south) lines.push(`Игрок B — ${south}`);
+  return lines;
+}
+
+function renderDawnSheriffPrompt() {
+  const lines = engine.phase === PHASE.DAWN ? bothSheriffDawnLines() : [];
+  if (el.dawnSheriff) {
+    el.dawnSheriff.replaceChildren();
+    el.dawnSheriff.hidden = lines.length === 0;
+    for (const text of lines) {
+      const row = document.createElement('p');
+      row.className = 'dawn-sheriff-line';
+      row.textContent = text;
+      el.dawnSheriff.appendChild(row);
+    }
+  }
+  if (!el.nightPrompt) return;
+  if (engine.phase !== PHASE.DAWN || lines.length === 0) return;
+  el.nightPrompt.hidden = false;
+  el.nightPromptWho.textContent = 'Рассвет';
+  el.nightPromptTask.textContent = lines.join(' ');
+  if (el.nightPromptTimer) el.nightPromptTimer.textContent = '';
+}
+
 function renderNightPrompt() {
   if (!el.nightPrompt) return;
+  if (engine.phase === PHASE.DAWN) {
+    renderDawnSheriffPrompt();
+    return;
+  }
   if (engine.phase !== PHASE.NIGHT) {
     el.nightPrompt.hidden = true;
     return;
@@ -631,7 +682,8 @@ function renderTimers() {
     return;
   }
 
-  if (el.nightPrompt) el.nightPrompt.hidden = true;
+  if (engine.phase === PHASE.DAWN) renderDawnSheriffPrompt();
+  else if (el.nightPrompt) el.nightPrompt.hidden = true;
   el.nightTurn.textContent = '';
   const dur = PHASE_DURATIONS[engine.phase];
   if (dur && engine.phase !== PHASE.GAME_OVER) {
@@ -657,22 +709,28 @@ function roleBadgeText(p) {
   return '';
 }
 
-function avatarGlyph(city, role, hideRole) {
-  if (hideRole) return TEAM[city].emblem;
-  if (city === CITY.NORTH) {
-    if (role === ROLE.DON) return '🎩';
-    if (role === ROLE.MAFIA) return '🔫';
-    if (role === ROLE.DOCTOR) return '💉';
-    if (role === ROLE.SHERIFF) return '🔍';
-    if (role === ROLE.PROSTITUTE) return '💋';
-    return '👔';
-  }
-  if (role === ROLE.DON) return '👺';
-  if (role === ROLE.MAFIA) return '⚔️';
-  if (role === ROLE.DOCTOR) return '🩹';
-  if (role === ROLE.SHERIFF) return '🏮';
-  if (role === ROLE.PROSTITUTE) return '🌸';
-  return '🥋';
+const DEAD_ROLE_NAME = {
+  [ROLE.PROSTITUTE]: 'путана',
+  [ROLE.MAFIA]: 'мафия',
+  [ROLE.DOCTOR]: 'доктор',
+  [ROLE.SHERIFF]: 'шериф',
+  [ROLE.DON]: 'дон',
+  [ROLE.CIVILIAN]: 'мирный',
+};
+
+const ROLE_PORTRAIT = {
+  [ROLE.PROSTITUTE]: '/images/roles/role-prostitute.jpg?v=46',
+  [ROLE.MAFIA]: '/images/roles/role-mafia.jpg?v=46',
+  [ROLE.DOCTOR]: '/images/roles/role-doctor.jpg?v=46',
+  [ROLE.SHERIFF]: '/images/roles/role-sheriff.jpg?v=46',
+  [ROLE.DON]: '/images/roles/role-don.jpg?v=46',
+};
+
+function avatarHtml(city, role, hideRole) {
+  if (hideRole) return `<span class="icon-fallback">${TEAM[city].emblem}</span>`;
+  const src = ROLE_PORTRAIT[role];
+  if (!src) return `<span class="icon-fallback">${city === CITY.NORTH ? '👔' : '🥋'}</span>`;
+  return `<img class="role-portrait" src="${src}" alt="" />`;
 }
 
 /** Когда человек выбирает цель на сетке иконок: enemy | ally | any | lynch. */
@@ -693,7 +751,8 @@ function humanTargetPickMode() {
   if (!turn) return null;
   if (turn.action === 'mafia_unanimous') {
     if (engine.twoHumanMode) {
-      if (engine.viewingPlayer === 'B' && turn.city === CITY.SOUTH) return 'enemy';
+      const team = turn.city === CITY.NORTH ? 'A' : 'B';
+      if (engine.viewingPlayer === team && engine.activeTeam === team) return 'enemy';
       return null;
     }
     if (h.role === ROLE.MAFIA && h.city === turn.city) return 'enemy';
@@ -776,12 +835,14 @@ function renderCityGrid(city, container) {
     const turn = engine.currentNightTurn();
     if (turn?.seat === p.seat) card.classList.add('night-active');
 
-    const badge = roleBadgeText(p);
     const shownRole = engine.twoHumanMode
       ? engine.visibleRoleFor(p.seat, engine.viewingPlayer)
       : p.role;
+    const revealDeadRole = !p.alive;
     const hideRole = p.alive && !shownRole;
-    const avatar = avatarGlyph(city, shownRole || p.role, hideRole);
+    const deadRole = revealDeadRole ? (DEAD_ROLE_NAME[p.role] || '') : '';
+    const badge = deadRole || roleBadgeText(p);
+    const avatar = avatarHtml(city, revealDeadRole ? p.role : shownRole, hideRole);
     let meta = p.alive ? 'в игре' : 'выбыл';
     if (pickMode && p.alive) {
       if (isValidPickTarget(p.seat)) {
@@ -796,7 +857,8 @@ function renderCityGrid(city, container) {
 
     card.innerHTML = `
       <div class="icon-avatar" aria-hidden="true">${avatar}</div>
-      ${badge ? `<span class="role-badge role-${p.role}">${badge}</span>` : '<span class="role-badge role-unknown">Соперник</span>'}
+      ${deadRole ? `<span class="icon-role">${deadRole}</span>` : ''}
+      ${badge && !deadRole ? `<span class="role-badge role-${shownRole || 'unknown'}">${badge}</span>` : deadRole ? `<span class="role-badge role-${p.role}">${deadRole}</span>` : '<span class="role-badge role-unknown">Соперник</span>'}
       <span class="seat-num">#${p.seat % PLAYERS_PER_CITY + 1}</span>
       <span class="seat-name">${p.name}${p.role === ROLE.DON ? ' ★' : ''}</span>
       <span class="seat-clan">${TEAM[city].short}</span>
@@ -861,8 +923,8 @@ function renderRoleCard() {
         : `${TEAM[CITY.SOUTH].emblem} Игрок B · чёрные Якудзы`;
     const roles =
       id === 'A'
-        ? 'Путана, доктор, шериф и мирные вашего города.'
-        : 'Дон и три мафии вашего города.';
+        ? 'Север: путана, выстрел мафии, доктор, шериф — ваши ходы по 60 с.'
+        : 'Юг: путана, выстрел мафии, доктор, шериф — ваши ходы по 60 с.';
     el.roleCard.innerHTML = `<h3>${title}</h3><p>${roles}</p><p class="small">Роли своей фракции видны только вам; у соперника — скрыты.</p>`;
     return;
   }
@@ -876,33 +938,33 @@ function renderRoleCard() {
 
 function renderSheriff() {
   const h = human();
-  const hasSheriff =
-    engine.twoHumanMode &&
-    engine.viewingPlayer === 'A' &&
-    engine.livingInCity(CITY.NORTH).some((p) => p.role === ROLE.SHERIFF && p.controlledBy === 'A');
-  if (engine.twoHumanMode ? !hasSheriff : !h || h.role !== ROLE.SHERIFF) {
+  const city = engine.twoHumanMode ? viewerOwnCity() : h?.city;
+  const hasSheriff = engine.twoHumanMode
+    ? engine.playersInCity(city).some((p) => p.role === ROLE.SHERIFF && p.controlledBy === engine.viewingPlayer)
+    : h?.role === ROLE.SHERIFF;
+  if (!hasSheriff) {
     el.sheriffBox.hidden = true;
     return;
   }
   el.sheriffBox.hidden = false;
-  const r = engine.sheriffLastResult;
-  if (!r) el.sheriffBox.textContent = 'Результат проверки появится после рассвета.';
-  else el.sheriffBox.textContent = `Проверка: ${r.name} — ${r.mafia ? 'мафия' : 'не мафия'}. (Только вы видите.)`;
+  const r = engine.twoHumanMode ? engine.sheriffResultByCity?.[city] : engine.sheriffLastResult;
+  if (!r) el.sheriffBox.textContent = 'Спросите про одного соперника. Ответ появится после рассвета и виден только вам.';
+  else el.sheriffBox.textContent = `${r.name}: ${r.answer || (r.mafia ? SHERIFF_ANSWER_YES : SHERIFF_ANSWER_NO)}`;
 }
 
 function renderProstitute() {
   const h = human();
   if (!el.prostituteBox) return;
-  const hasProstitute =
-    engine.twoHumanMode &&
-    engine.viewingPlayer === 'A' &&
-    engine.livingInCity(CITY.NORTH).some((p) => p.role === ROLE.PROSTITUTE && p.controlledBy === 'A');
-  if (engine.twoHumanMode ? !hasProstitute : !h || h.role !== ROLE.PROSTITUTE) {
+  const city = engine.twoHumanMode ? viewerOwnCity() : h?.city;
+  const hasProstitute = engine.twoHumanMode
+    ? engine.playersInCity(city).some((p) => p.role === ROLE.PROSTITUTE && p.controlledBy === engine.viewingPlayer)
+    : h?.role === ROLE.PROSTITUTE;
+  if (!hasProstitute) {
     el.prostituteBox.hidden = true;
     return;
   }
   el.prostituteBox.hidden = false;
-  const r = engine.prostituteLastResult;
+  const r = engine.twoHumanMode ? engine.prostituteResultByCity?.[city] : engine.prostituteLastResult;
   if (!r) el.prostituteBox.textContent = 'Личный итог ночи появится на рассвете. (Только вы видите.)';
   else el.prostituteBox.textContent = `${formatProstitutePrivateLine(r)} (Только вы видите.)`;
 }
@@ -939,14 +1001,11 @@ function formatRoundSummaryHtml(rs) {
         `Команда ${escapeHtml(CITY_LABELS[rev.teamCity])}: у путаны в гостях был ${escapeHtml(rev.guestName)} (${escapeHtml(rev.guestRoleLabel)}).`,
       );
     }
-    if (
-      night.prostitutePrivatePlayer &&
-      (viewer == null || night.prostitutePrivatePlayer === viewer) &&
-      engine.prostituteLastResult
-    ) {
-      nightLines.push(
-        `Лично путане: ${escapeHtml(formatProstitutePrivateLine(engine.prostituteLastResult))}.`,
-      );
+    const prostIntel = engine.twoHumanMode
+      ? engine.prostituteResultByCity?.[myCity]
+      : engine.prostituteLastResult;
+    if (prostIntel && (viewer == null || engine.twoHumanMode || night.prostitutePrivatePlayer === viewer)) {
+      nightLines.push(`Лично путане: ${escapeHtml(formatProstitutePrivateLine(prostIntel))}.`);
     }
     for (const shot of night.mafiaShots || []) {
       if (myCity != null && shot.city !== myCity) continue;
@@ -970,17 +1029,19 @@ function formatRoundSummaryHtml(rs) {
     }
     for (const block of night.shotPreventedByProstitute || []) {
       nightLines.push(
-        `${CITY_LABELS[block.city]}: путана ${escapeHtml(block.prostituteName)} погибла, спасая ${escapeHtml(block.targetName)} от выстрела.`,
+        `${CITY_LABELS[block.city]}: путана ${escapeHtml(block.prostituteName)} отменяет выстрел в гостя ${escapeHtml(block.targetName)} — оба живы.`,
       );
     }
     if (night.kills?.length) {
       for (const k of night.kills) {
         const from = (k.fromCities || []).map((c) => CITY_LABELS[c]).join(' и ');
-        const suffix = k.fromSacrifice
-          ? ' — жертва путаны'
-          : from
-            ? ` — выстрел из ${escapeHtml(from)}`
-            : '';
+        const suffix = k.prostitutePair === 'prostitute'
+          ? ' — выстрел в путану, вместе с гостем'
+          : k.prostitutePair === 'guest'
+            ? ' — гибнет вместе с путаной'
+            : from
+              ? ` — выстрел из ${escapeHtml(from)}`
+              : '';
         nightLines.push(
           `Погиб: ${escapeHtml(k.name)} (${escapeHtml(CITY_LABELS[k.city])}, ${escapeHtml(roleLabelPublic(k.role))})${suffix}.`,
         );
@@ -988,10 +1049,10 @@ function formatRoundSummaryHtml(rs) {
     } else {
       nightLines.push('На рассвете без смертей от выстрелов.');
     }
-    const sc = night.sheriffCheck;
-    if (sc && (viewer == null || sc.sheriffPlayer === viewer)) {
+    for (const sc of night.sheriffChecks || []) {
+      if (viewer != null && sc.sheriffPlayer !== viewer) continue;
       nightLines.push(
-        `Проверка шерифа: ${escapeHtml(sc.targetName)} — ${sc.mafia ? 'мафия' : 'не мафия'}. (Только шериф.)`,
+        `Проверка шерифа: ${escapeHtml(sc.targetName)} — ${escapeHtml(sc.answer || (sc.mafia ? SHERIFF_ANSWER_YES : SHERIFF_ANSWER_NO))}. (Только шериф.)`,
       );
     }
     if (nightLines.length) {
@@ -1157,7 +1218,7 @@ function renderPanel() {
         return;
       }
       if (turn.action === 'mafia_unanimous') {
-        el.panel.innerHTML = `<p>Голос мафии (${CITY_LABELS[turn.city]}): единогласная цель за ${MAFIA_VOTE_SECONDS} с.</p>`;
+        el.panel.innerHTML = `<p>Голос мафии (${CITY_LABELS[turn.city]}): единогласная цель за ${NIGHT_TURN_SECONDS} с.</p>`;
       } else {
         const actor = engine.playerBySeat(turn.seat);
         el.panel.innerHTML = `<p>Сейчас ходит ${actor?.name} (${CITY_LABELS[actor?.city]}). Ждите своего хода или таймер.</p>`;
@@ -1165,10 +1226,10 @@ function renderPanel() {
       return;
     }
     const hint = {
-      prostitute: 'Клик по любому живому. Спасение гостя от выстрела ценой жизни; блок роли; окно у чужой путаны.',
-      mafia_unanimous: `Мафия: один клик по сопернику — голос всех ваших мафий за ${NIGHT_TURN_SECONDS} с.`,
+      prostitute: 'Клик по любому живому. Выстрел в гостя — оба живы; выстрел в путану при госте — умирают оба. Блок роли; окно у чужой путаны.',
+      mafia_unanimous: `Выстрел только в чужую команду. ${NIGHT_TURN_SECONDS} с.`,
       doctor: 'Клик по союзнику своего клана — лечение от выстрела (с учётом лимитов).',
-      sheriff: 'Клик по одной иконке соперника — личный ответ: мафия / не мафия.',
+      sheriff: 'Один вопрос приложению о чужой команде. Ответ: «Да, это мафия» или «Вы ошиблись: не мафия». Своих нельзя.',
     }[turn.action];
     el.panel.innerHTML = `<p>${hint ?? 'Ночной ход.'}</p>`;
     if (selectedTarget != null) {
@@ -1303,9 +1364,14 @@ function formatDawnSummary() {
   if (h?.role === ROLE.PROSTITUTE && engine.prostituteLastResult) {
     parts.push(`Ваш итог: ${formatProstitutePrivateLine(engine.prostituteLastResult)}.`);
   }
-  if (h?.role === ROLE.SHERIFF && engine.sheriffLastResult) {
-    const r = engine.sheriffLastResult;
-    parts.push(`Ваша проверка: ${r.name} — ${r.mafia ? 'мафия' : 'не мафия'}.`);
+  const sheriffCity = engine.twoHumanMode ? viewerOwnCity() : h?.city;
+  const sheriffResult = engine.twoHumanMode
+    ? engine.sheriffResultByCity?.[sheriffCity]
+    : engine.sheriffLastResult;
+  if (sheriffResult && (engine.twoHumanMode || h?.role === ROLE.SHERIFF)) {
+    parts.push(
+      `Ваша проверка: ${sheriffResult.name} — ${sheriffResult.answer || (sheriffResult.mafia ? SHERIFF_ANSWER_YES : SHERIFF_ANSWER_NO)}.`,
+    );
   }
   return parts.join(' ');
 }

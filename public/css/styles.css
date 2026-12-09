@@ -180,8 +180,10 @@ body {
 .seat-card {
   background: var(--card);
   border-radius: 10px;
-  padding: 0.75rem;
+  padding: 0;
   border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
 }
 
 .seat-card.you {
@@ -193,8 +195,17 @@ body {
 }
 
 .seat-card.dead {
-  opacity: 0.55;
+  opacity: 0.85;
+}
+
+.seat-card.dead .seat-name {
   text-decoration: line-through;
+}
+
+.seat-card.dead .icon-role,
+.seat-card.dead .role-badge {
+  text-decoration: none;
+  font-weight: 800;
 }
 
 .seat-num {
@@ -205,6 +216,9 @@ body {
 .seat-name {
   font-weight: 600;
   margin: 0.25rem 0;
+  font-size: 2em;
+  position: relative;
+  z-index: 1;
 }
 
 .seat-meta {
@@ -511,18 +525,46 @@ button.selected {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.2rem;
-  padding: 0.6rem 0.35rem;
-  min-height: 130px;
+  padding: 0;
+  min-height: 180px;
+}
+
+.player-icon > :not(.icon-avatar) {
+  position: relative;
+  z-index: 1;
 }
 
 .icon-avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   font-size: 1.75rem;
   line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.role-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 0;
+  display: block;
+}
+
+.icon-role {
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .role-badge {
-  font-size: 0.65rem;
+  font-size: 1.3rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -655,6 +697,25 @@ body.phase-theme--day .turn-handoff-popup-text {
 .turn-handoff-popup--show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+.dawn-sheriff-banner {
+  margin: 0.75rem 0 0;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 2px solid var(--don);
+  background: var(--night-prompt-bg);
+  font-weight: 800;
+  font-size: 1.2rem;
+  text-align: center;
+}
+
+.dawn-sheriff-banner[hidden] {
+  display: none;
+}
+
+.dawn-sheriff-line {
+  margin: 0.35rem 0;
 }
 
 .night-prompt {
