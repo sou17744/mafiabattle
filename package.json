@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Браузерный прототип «Два стола» — один город (Север), 9 мест",
+  "description": "Два стола — одна партия на сервере для двух компьютеров",
   "scripts": {
-    "start": "npx --yes serve public -l tcp://0.0.0.0:${PORT:-4173}",
+    "start": "node --import ./server/register-hook.mjs server/index.mjs",
     "dev": "npm run start"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
   }
 }

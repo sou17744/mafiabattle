@@ -8,33 +8,172 @@ import {
   ROLE_HELP,
   PHASE,
   PHASE_LABELS,
-  PHASE_DURATIONS,
   NIGHT_TURN_SECONDS,
   SHERIFF_ANSWER_YES,
   SHERIFF_ANSWER_NO,
   SIDE,
-  roleSide,
   PLAYERS_PER_CITY,
-  TOTAL_PLAYERS,
-} from './constants.js?v=46';
-import { GameEngine } from './game-engine.js?v=46';
-import {
-  runUncontrolledNightTurn,
-  runMafiaUnanimousAuto,
-  runAllUncontrolledNominations,
-  runAllUncontrolledLynchVotes,
-} from './auto-side.js?v=46';
+} from './constants.js?v=47';
 
-const engine = new GameEngine();
+const TOKEN_KEY = 'mafia.seatToken';
+
+function loadToken() {
+  let token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    token = crypto.randomUUID();
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+  return token;
+}
+
+let socket = null;
+let replaced = false;
+
+function netSend(payload) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(payload));
+  }
+}
+
+function actionResult(action, targetSeat) {
+  netSend({ type: 'action', action, targetSeat: targetSeat ?? null });
+  return { ok: true };
+}
+
+const engine = {
+  twoHumanMode: true,
+  viewingPlayer: null,
+  activeTeam: null,
+  phase: PHASE.LOBBY,
+  dayNumber: 0,
+  players: [],
+  humanSeat: null,
+  donSeatByCity: { [CITY.NORTH]: null, [CITY.SOUTH]: null },
+  nightTurnIndex: 0,
+  _turn: null,
+  log: [],
+  dawnDeaths: [],
+  dawnNightSummary: null,
+  sheriffLastResult: null,
+  sheriffResultByCity: { [CITY.NORTH]: null, [CITY.SOUTH]: null },
+  prostituteLastResult: null,
+  prostituteResultByCity: { [CITY.NORTH]: null, [CITY.SOUTH]: null },
+  cityWinner: { [CITY.NORTH]: null, [CITY.SOUTH]: null },
+  winner: null,
+  winnerReason: '',
+  roundSummary: null,
+  pendingHandoff: null,
+  counts: {
+    [CITY.NORTH]: { black: 0, red: 0 },
+    [CITY.SOUTH]: { black: 0, red: 0 },
+  },
+  nominees: { [CITY.NORTH]: [], [CITY.SOUTH]: [] },
+  canAct: false,
+  canSkip: false,
+  validTargetSeats: new Set(),
+  _actingSeat: null,
+  _representativeSeat: null,
+  yourSeat: null,
+  seats: {
+    A: { taken: false, connected: false },
+    B: { taken: false, connected: false },
+  },
+  refused: null,
+  started: false,
+  remainingMs: null,
+  turnKey: '',
+  currentNightTurn() {
+    return this._turn;
+  },
+  playerBySeat(seat) {
+    return this.players.find((p) => p.seat === seat) ?? null;
+  },
+  playersInCity(city) {
+    return this.players.filter((p) => p.city === city);
+  },
+  livingInCity(city) {
+    return this.playersInCity(city).filter((p) => p.alive);
+  },
+  livingPlayers() {
+    return this.players.filter((p) => p.alive);
+  },
+  controlledBy(seat) {
+    return this.playerBySeat(seat)?.controlledBy ?? null;
+  },
+  visibleRoleFor(seat) {
+    return this.playerBySeat(seat)?.role ?? null;
+  },
+  livingBlackCount(city) {
+    return this.counts[city]?.black ?? 0;
+  },
+  livingRedCount(city) {
+    return this.counts[city]?.red ?? 0;
+  },
+  actingSeatForPlayer(id) {
+    return id === this.viewingPlayer ? this._actingSeat : null;
+  },
+  representativeSeat(id) {
+    return id === this.viewingPlayer ? this._representativeSeat : null;
+  },
+  viewerActsNight() {
+    return this.phase === PHASE.NIGHT && this.canAct;
+  },
+  canActNight() {
+    return this.canAct;
+  },
+  humanCity() {
+    return this.viewingPlayer === 'B' ? CITY.SOUTH : CITY.NORTH;
+  },
+  canMafiaShootTarget(_actor, target) {
+    return this.validTargetSeats.has(target);
+  },
+  canDoctorHealTarget(_actor, target) {
+    return this.validTargetSeats.has(target);
+  },
+  canSheriffCheckTarget(_actor, target) {
+    return this.validTargetSeats.has(target);
+  },
+  canNominateTarget(_actor, target) {
+    return target == null || this.validTargetSeats.has(target);
+  },
+  _nomineeSet(city) {
+    return new Set(this.nominees[city] || []);
+  },
+  seatsForPlayer() {
+    return [];
+  },
+  isProstituteGuestTonight() {
+    return false;
+  },
+  clearPendingHandoff() {
+    this.pendingHandoff = null;
+  },
+  submitProstitute(_seat, target) {
+    return actionResult('prostitute', target);
+  },
+  submitDoctor(_seat, target) {
+    return actionResult('doctor', target);
+  },
+  submitSheriff(_seat, target) {
+    return actionResult('sheriff', target);
+  },
+  submitMafiaVoteAsPlayer(_id, target) {
+    return actionResult('mafia', target);
+  },
+  nominateAsPlayer(_id, target) {
+    return actionResult('nominate', target);
+  },
+  castLynchVoteAsPlayer(_id, target) {
+    return actionResult('lynch', target);
+  },
+};
 
 let phaseEndsAt = 0;
 let timerId = null;
 let selectedTarget = null;
-let lastNightTurnKey = '';
-let botNightHandledKey = '';
-let lastRenderedPhase = '';
 let lastNightHintKey = '';
 let lastHandoffShown = '';
+let dismissedHandoff = '';
 let handoffClearTimer = null;
 
 const el = {
@@ -117,124 +256,33 @@ function clearTimer() {
   timerId = null;
 }
 
-function startCountdown(untilMs, onEnd) {
+function startDisplayCountdown() {
   clearTimer();
-  phaseEndsAt = untilMs;
   const tick = () => {
     const left = Math.max(0, Math.ceil((phaseEndsAt - Date.now()) / 1000));
     const label = `${left} с`;
     el.timer.textContent = label;
-    if (el.nightPromptTimer) el.nightPromptTimer.textContent = label;
-    if (left <= 0) {
-      clearTimer();
-      onEnd();
-    }
+    if (el.nightPromptTimer && !el.nightPrompt.hidden) el.nightPromptTimer.textContent = label;
+    if (left <= 0) clearTimer();
   };
   tick();
   timerId = setInterval(tick, 200);
 }
 
-function onPhaseTimeout() {
-  switch (engine.phase) {
-    case PHASE.DAWN:
-      engine.advanceFromDawn();
-      render();
-      break;
-    case PHASE.DAY_NOMINATE:
-      if (engine.twoHumanMode) {
-        engine.forceCompleteDayNominateForActiveTeam();
-      } else {
-        runAllUncontrolledNominations(engine);
-        engine.beginDayDebate();
-      }
-      render();
-      break;
-    case PHASE.DAY_DEBATE:
-      engine.beginDayVote();
-      if (!engine.twoHumanMode) runAllUncontrolledLynchVotes(engine);
-      render();
-      break;
-    case PHASE.DAY_VOTE:
-      if (engine.twoHumanMode) {
-        engine.forceCompleteDayVoteForActiveTeam();
-      } else {
-        runAllUncontrolledLynchVotes(engine);
-        engine.resolveLynch();
-      }
-      render();
-      break;
-    case PHASE.DAY_RESULT:
-      closeRoundSummaryAndAdvance();
-      break;
-    default:
-      break;
-  }
-}
-
-function onNightTurnTimeout() {
-  const turn = engine.currentNightTurn();
-  if (!turn || engine.phase !== PHASE.NIGHT) return;
-  if (turn.action === 'mafia_unanimous') {
-    runMafiaUnanimousAuto(engine);
-    engine.skipCurrentNightTurn();
-  } else if (turn.seat != null && !engine.nightTurnSubmitted.has(turn.seat)) {
-    const actor = engine.playerBySeat(turn.seat);
-    if (actor && !actor.isHuman) runUncontrolledNightTurn(engine, turn);
-    if (engine.canActNight(turn.seat)) engine.skipCurrentNightTurn();
-  }
-  phaseEndsAt = 0;
-  lastNightTurnKey = '';
-  botNightHandledKey = '';
-  render();
-}
-
 function skipPhase() {
-  if (engine.phase === PHASE.NIGHT) {
-    onNightTurnTimeout();
-    return;
-  }
-  phaseEndsAt = 0;
-  onPhaseTimeout();
+  if (!engine.canSkip) return;
+  netSend({ type: 'action', action: 'skip' });
 }
 
-function resetToLobby() {
-  clearTimer();
-  phaseEndsAt = 0;
-  selectedTarget = null;
-  botNightHandledKey = '';
-  lastRenderedPhase = '';
-  lastNightHintKey = '';
-  lastHandoffShown = '';
-  if (handoffClearTimer) clearTimeout(handoffClearTimer);
-  handoffClearTimer = null;
-  engine.clearPendingHandoff();
-  engine.reset();
-  syncPhaseTheme();
-
-  el.gameOver.hidden = true;
-  if (el.roundSummary) el.roundSummary.hidden = true;
-  el.lobby.hidden = false;
-  document.getElementById('main-game').hidden = true;
-
-  el.phase.textContent = '';
-  el.timer.textContent = '';
-  el.nightTurn.textContent = '';
-  el.donHeader.textContent = '';
-  el.counts.textContent = '';
-  el.seatsNorth.innerHTML = '';
-  el.seatsSouth.innerHTML = '';
-  el.log.innerHTML = '';
-  el.panel.innerHTML = '';
-  el.roleCard.innerHTML = '';
-  el.sheriffBox.hidden = true;
-  if (el.prostituteBox) el.prostituteBox.hidden = true;
-  document.getElementById('game-over-text').innerHTML = '';
-
-  el.startBtn.disabled = true;
-  delete el.startBtn.dataset.seat;
-  engine.lobbyReady = { A: false, B: false };
-
-  renderLobby();
+function opponentTurnLocked() {
+  return Boolean(
+    engine.yourSeat &&
+      engine.activeTeam &&
+      engine.yourSeat !== engine.activeTeam &&
+      (engine.phase === PHASE.NIGHT ||
+        engine.phase === PHASE.DAY_NOMINATE ||
+        engine.phase === PHASE.DAY_VOTE),
+  );
 }
 
 /** Toggles body.phase-theme--night | phase-theme--day from engine.phase (NIGHT = dark). */
@@ -245,23 +293,29 @@ function syncPhaseTheme() {
 }
 
 function renderLobby() {
+  const mine = engine.yourSeat;
+  const seats = engine.seats || {};
   if (el.readyA) {
-    el.readyA.classList.toggle('selected', engine.lobbyReady.A);
-    el.readyB.classList.toggle('selected', engine.lobbyReady.B);
+    el.readyA.classList.toggle('selected', mine === 'A');
+    el.readyA.disabled = Boolean(engine.refused) || (seats.A?.taken && mine !== 'A');
+    el.readyB.classList.toggle('selected', mine === 'B');
+    el.readyB.disabled = Boolean(engine.refused) || (seats.B?.taken && mine !== 'B');
   }
   if (el.lobbyStatus) {
-    el.lobbyStatus.textContent = engine.lobbyReady.A && engine.lobbyReady.B
-      ? 'Оба готовы — можно начинать.'
-      : 'Игрок A (красные 🇮🇹) и игрок B (чёрные 🇯🇵): отметьте готовность.';
+    if (engine.refused) {
+      el.lobbyStatus.textContent = engine.refused;
+    } else if (!mine) {
+      el.lobbyStatus.textContent = 'Подключение к партии…';
+    } else {
+      const other = mine === 'A' ? 'B' : 'A';
+      const who = mine === 'A' ? 'Вы — игрок A, красные Италии' : 'Вы — игрок B, чёрные Якудзы';
+      el.lobbyStatus.textContent = seats[other]?.connected
+        ? `${who}. Второй игрок на связи — можно начинать.`
+        : `${who}. Ждём второго игрока за другим компьютером.`;
+    }
   }
-  el.startBtn.disabled = !(engine.lobbyReady.A && engine.lobbyReady.B);
-}
-
-function setViewingPlayer(id) {
-  if (!engine.twoHumanMode) return;
-  engine.viewingPlayer = id;
-  selectedTarget = null;
-  render();
+  const bothOnline = seats.A?.connected && seats.B?.connected;
+  el.startBtn.disabled = !bothOnline || !mine || Boolean(engine.refused);
 }
 
 function render() {
@@ -270,28 +324,18 @@ function render() {
     el.gameOver.hidden = true;
     el.lobby.hidden = false;
     document.getElementById('main-game').hidden = true;
+    if (el.viewSwitch) el.viewSwitch.hidden = true;
+    if (el.skipBtn) el.skipBtn.disabled = true;
+    renderLobby();
     return;
   }
 
   el.lobby.hidden = true;
   document.getElementById('main-game').hidden = false;
-  if (
-    engine.twoHumanMode &&
-    (engine.phase === PHASE.NIGHT ||
-      engine.phase === PHASE.DAY_NOMINATE ||
-      engine.phase === PHASE.DAY_VOTE) &&
-    engine.viewingPlayer !== engine.activeTeam
-  ) {
-    engine.viewingPlayer = engine.activeTeam;
-  }
   el.gameOver.hidden =
     engine.phase !== PHASE.GAME_OVER || Boolean(engine.roundSummary);
-  if (el.viewSwitch) {
-    el.viewSwitch.hidden = !engine.twoHumanMode;
-    el.viewSwitch.querySelectorAll('[data-view]').forEach((btn) => {
-      btn.classList.toggle('selected', btn.dataset.view === engine.viewingPlayer);
-    });
-  }
+  if (el.viewSwitch) el.viewSwitch.hidden = true;
+  if (el.skipBtn) el.skipBtn.disabled = !engine.canSkip;
 
   const donN = engine.playerBySeat(engine.donSeatByCity[CITY.NORTH]);
   const donS = engine.playerBySeat(engine.donSeatByCity[CITY.SOUTH]);
@@ -319,67 +363,7 @@ function render() {
   renderNightHintPopup();
   renderTurnHandoffPopup();
   renderTimers();
-
-  if (engine.phase === PHASE.NIGHT) {
-    engine.maybeAutoSkipBlockedNightTurn();
-    maybeRunNightBot();
-  }
-  if (engine.phase === PHASE.DAY_NOMINATE && !engine.twoHumanMode) {
-    runAllUncontrolledNominations(engine);
-  }
-  if (engine.phase === PHASE.DAY_VOTE) {
-    if (engine.lynchVotesComplete(CITY.NORTH) && engine.lynchVotesComplete(CITY.SOUTH)) {
-      setTimeout(() => {
-        if (engine.phase === PHASE.DAY_VOTE) {
-          engine.resolveLynch();
-          render();
-        }
-      }, 300);
-    } else if (!engine.twoHumanMode) {
-      runAllUncontrolledLynchVotes(engine);
-    }
-  }
-
-  if (engine.phase === PHASE.NIGHT && engine.twoHumanMode) {
-    engine.syncNightActiveTeam();
-  }
   renderDawnSheriffPrompt();
-}
-
-function maybeRunNightBot() {
-  const turn = engine.currentNightTurn();
-  if (!turn) return;
-  const key = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
-  if (key === botNightHandledKey) return;
-  if (turn.action === 'mafia_unanimous') {
-    const voters = engine.livingMafiaVoters(turn.city);
-    if (voters.length > 0 && voters.every((m) => !m.isHuman)) {
-      botNightHandledKey = key;
-      runMafiaUnanimousAuto(engine);
-      render();
-      return;
-    }
-    if (humanWaitingOnMafiaVote()) return;
-    botNightHandledKey = key;
-    setTimeout(() => {
-      if (engine.phase !== PHASE.NIGHT) return;
-      if (engine.currentNightTurn()?.action !== 'mafia_unanimous') return;
-      if (humanWaitingOnMafiaVote()) return;
-      runMafiaUnanimousAuto(engine);
-      render();
-    }, 350);
-    return;
-  }
-  const actor = engine.playerBySeat(turn.seat);
-  if (actor?.isHuman) return;
-  botNightHandledKey = key;
-  setTimeout(() => {
-    if (engine.phase !== PHASE.NIGHT) return;
-    if (engine.currentNightTurn()?.seat !== turn.seat) return;
-    runUncontrolledNightTurn(engine, turn);
-    phaseEndsAt = 0;
-    render();
-  }, 350);
 }
 
 function nightPromptCopy(turn) {
@@ -389,16 +373,13 @@ function nightPromptCopy(turn) {
       task: `Выстрел команды только в чужую команду. Своих выбрать нельзя. ${NIGHT_TURN_SECONDS} с.`,
     };
   }
+  const team = TEAM[turn.city]?.label ?? '';
   if (turn.action === 'doctor_blocked' || turn.action === 'sheriff_blocked') {
-    const actor = engine.playerBySeat(turn.seat);
     return {
-      who: actor?.name ?? '',
+      who: turn.action === 'doctor_blocked' ? `Доктор · ${team}` : `Шериф · ${team}`,
       task: 'Вы гость путаны — ночной ход пропущен.',
     };
   }
-  const actor = engine.playerBySeat(turn.seat);
-  if (!actor) return { who: '', task: '' };
-  const team = TEAM[actor.city].label;
   switch (turn.action) {
     case 'prostitute':
       return {
@@ -559,7 +540,8 @@ function renderNightHintPopup() {
 function renderTurnHandoffPopup() {
   const popup = el.handoffPopup;
   if (!popup || !el.handoffText) return;
-  const msg = engine.twoHumanMode ? engine.pendingHandoff : null;
+  const raw = engine.twoHumanMode ? engine.pendingHandoff : null;
+  const msg = raw && raw === dismissedHandoff ? null : raw;
   if (!msg) {
     popup.hidden = true;
     popup.classList.remove('turn-handoff-popup--show');
@@ -574,8 +556,7 @@ function renderTurnHandoffPopup() {
     popup.classList.add('turn-handoff-popup--show');
     if (handoffClearTimer) clearTimeout(handoffClearTimer);
     handoffClearTimer = setTimeout(() => {
-      engine.clearPendingHandoff();
-      lastHandoffShown = '';
+      dismissedHandoff = msg;
       handoffClearTimer = null;
       renderTurnHandoffPopup();
     }, 5000);
@@ -642,57 +623,49 @@ function renderNightPrompt() {
     return;
   }
   const { who, task } = nightPromptCopy(turn);
-  const actor = engine.playerBySeat(turn.seat);
-  const whoLine = turn.action === 'mafia_unanimous' ? who : `Сейчас ход: ${who} — ${actor?.name ?? '?'}`;
+  const actor = turn.seat != null ? engine.playerBySeat(turn.seat) : null;
+  const whoLine = actor ? `Сейчас ход: ${who} — ${actor.name}` : who;
   el.nightPromptWho.textContent = whoLine;
-  el.nightPromptTask.textContent = task;
+  const waiting = engine.yourSeat && engine.yourSeat !== engine.activeTeam;
+  el.nightPromptTask.textContent = waiting
+    ? 'Ход другой команды. Этот экран ждёт, клики отключены.'
+    : task;
 }
 
-function renderTimers() {
-  if (lastRenderedPhase !== engine.phase) {
-    phaseEndsAt = 0;
-    lastRenderedPhase = engine.phase;
-  }
+let countdownKey = '';
 
+function renderTimers() {
   if (engine.phase === PHASE.NIGHT) {
     renderNightPrompt();
     const turn = engine.currentNightTurn();
     if (turn) {
-      const actor = engine.playerBySeat(turn.seat);
+      const actor = turn.seat != null ? engine.playerBySeat(turn.seat) : null;
       el.nightTurn.textContent =
-        turn.action === 'mafia_unanimous'
+        turn.action === 'mafia_unanimous' || !actor
           ? nightPromptCopy(turn).who
-          : `${actor?.name ?? TEAM[turn.city]?.short}: ${nightPromptCopy(turn).who}`;
-      const turnKey = `${engine.nightTurnIndex}:${turn.action}:${turn.seat ?? turn.city}`;
-      if (turnKey !== lastNightTurnKey) {
-        lastNightTurnKey = turnKey;
-        phaseEndsAt = 0;
-        botNightHandledKey = '';
-      }
-      const nightSec = nightTurnDurationSeconds();
-      if (!phaseEndsAt || phaseEndsAt < Date.now()) {
-        startCountdown(Date.now() + nightSec * 1000, onNightTurnTimeout);
-      }
+          : `${actor.name}: ${nightPromptCopy(turn).who}`;
     } else {
       renderNightPrompt();
       el.nightTurn.textContent = 'Ночь завершается…';
-      el.timer.textContent = '';
       if (el.nightPromptTimer) el.nightPromptTimer.textContent = '—';
     }
-    return;
+  } else {
+    if (engine.phase === PHASE.DAWN) renderDawnSheriffPrompt();
+    else if (el.nightPrompt) el.nightPrompt.hidden = true;
+    el.nightTurn.textContent = '';
   }
 
-  if (engine.phase === PHASE.DAWN) renderDawnSheriffPrompt();
-  else if (el.nightPrompt) el.nightPrompt.hidden = true;
-  el.nightTurn.textContent = '';
-  const dur = PHASE_DURATIONS[engine.phase];
-  if (dur && engine.phase !== PHASE.GAME_OVER) {
-    if (!phaseEndsAt || phaseEndsAt < Date.now()) {
-      startCountdown(Date.now() + dur * 1000, onPhaseTimeout);
-    }
-  } else {
+  if (engine.remainingMs == null) {
     clearTimer();
+    phaseEndsAt = 0;
+    countdownKey = '';
     if (engine.phase !== PHASE.NIGHT) el.timer.textContent = '';
+    return;
+  }
+  if (engine.turnKey !== countdownKey || !phaseEndsAt) {
+    countdownKey = engine.turnKey;
+    phaseEndsAt = Date.now() + engine.remainingMs;
+    startDisplayCountdown();
   }
 }
 
@@ -833,7 +806,8 @@ function renderCityGrid(city, container) {
     if (p.role === ROLE.DON) card.classList.add('don-icon');
 
     const turn = engine.currentNightTurn();
-    if (turn?.seat === p.seat) card.classList.add('night-active');
+    if (turn?.seat != null && turn.seat === p.seat) card.classList.add('night-active');
+    if (opponentTurnLocked()) card.classList.add('turn-locked');
 
     const shownRole = engine.twoHumanMode
       ? engine.visibleRoleFor(p.seat, engine.viewingPlayer)
@@ -865,7 +839,10 @@ function renderCityGrid(city, container) {
       <span class="seat-meta">${escapeHtml(meta)}</span>
     `;
 
+    if (opponentTurnLocked()) card.disabled = true;
+
     card.addEventListener('click', () => {
+      if (opponentTurnLocked()) return;
       const h = human();
       if (!h) return;
       if (engine.phase === PHASE.DAY_NOMINATE && humanDayActionActive()) {
@@ -971,10 +948,10 @@ function renderProstitute() {
 
 function closeRoundSummaryAndAdvance() {
   if (engine.phase === PHASE.DAY_RESULT) {
-    engine.advanceFromDayResult();
+    netSend({ type: 'action', action: 'advance' });
+    return;
   }
   engine.roundSummary = null;
-  phaseEndsAt = 0;
   render();
 }
 
@@ -1383,40 +1360,108 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;');
 }
 
-el.startBtn.addEventListener('click', () => {
-  if (!engine.lobbyReady.A || !engine.lobbyReady.B) return;
-  engine.startGameTwoHuman();
-  selectedTarget = null;
-  phaseEndsAt = 0;
+function applyState(msg) {
+  const prevKey = engine.turnKey;
+  engine.refused = null;
+  engine.yourSeat = msg.yourSeat;
+  engine.viewingPlayer = msg.yourSeat;
+  engine.started = Boolean(msg.started);
+  engine.seats = msg.seats;
+  engine.activeTeam = msg.activeTeam;
+  engine.phase = msg.phase;
+  engine.dayNumber = msg.dayNumber;
+  engine.players = msg.players || [];
+  engine.donSeatByCity = msg.donSeatByCity;
+  engine.nightTurnIndex = msg.nightTurnIndex;
+  engine._turn = msg.currentNightTurn;
+  engine.log = msg.log || [];
+  engine.dawnDeaths = msg.dawnDeaths || [];
+  engine.dawnNightSummary = msg.dawnNightSummary;
+  engine.sheriffResultByCity = msg.sheriffResultByCity || {
+    [CITY.NORTH]: null,
+    [CITY.SOUTH]: null,
+  };
+  engine.prostituteResultByCity = msg.prostituteResultByCity || {
+    [CITY.NORTH]: null,
+    [CITY.SOUTH]: null,
+  };
+  engine.cityWinner = msg.cityWinner;
+  engine.winner = msg.winner;
+  engine.winnerReason = msg.winnerReason || '';
+  engine.roundSummary = msg.roundSummary;
+  engine.pendingHandoff = msg.pendingHandoff;
+  engine.counts = msg.counts;
+  engine.nominees = msg.nominees || { [CITY.NORTH]: [], [CITY.SOUTH]: [] };
+  engine.canAct = Boolean(msg.canAct);
+  engine.canSkip = Boolean(msg.canSkip);
+  engine.validTargetSeats = new Set(msg.validTargets || []);
+  engine._actingSeat = msg.actingSeat ?? null;
+  engine._representativeSeat = msg.representativeSeat ?? null;
+  engine.remainingMs = msg.remainingMs;
+  engine.turnKey = msg.turnKey || '';
+  if (msg.turnKey !== prevKey) selectedTarget = null;
   render();
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  socket = new WebSocket(`${proto}://${location.host}/ws`);
+  socket.addEventListener('open', () => {
+    netSend({ type: 'hello', token: loadToken() });
+  });
+  socket.addEventListener('message', (ev) => {
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (msg.type === 'state') applyState(msg);
+    else if (msg.type === 'refused') {
+      engine.refused = msg.reason || 'Подключение отклонено';
+      engine.phase = PHASE.LOBBY;
+      engine.yourSeat = null;
+      engine.viewingPlayer = null;
+      render();
+    } else if (msg.type === 'replaced') {
+      replaced = true;
+      engine.refused = msg.reason || 'Это место открыто в другом окне.';
+      engine.phase = PHASE.LOBBY;
+      render();
+    } else if (msg.type === 'error' && msg.message) {
+      alert(msg.message);
+    }
+  });
+  socket.addEventListener('close', () => {
+    if (replaced) return;
+    setTimeout(connect, 1000);
+  });
+}
+
+el.startBtn.addEventListener('click', () => {
+  netSend({ type: 'action', action: 'start' });
 });
 
 if (el.readyA) {
   el.readyA.addEventListener('click', () => {
-    engine.lobbyReady.A = !engine.lobbyReady.A;
-    renderLobby();
+    if (engine.yourSeat !== 'A') netSend({ type: 'claim', seat: 'A' });
   });
 }
 if (el.readyB) {
   el.readyB.addEventListener('click', () => {
-    engine.lobbyReady.B = !engine.lobbyReady.B;
-    renderLobby();
-  });
-}
-if (el.viewSwitch) {
-  el.viewSwitch.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-view]');
-    if (!btn) return;
-    setViewingPlayer(btn.dataset.view);
+    if (engine.yourSeat !== 'B') netSend({ type: 'claim', seat: 'B' });
   });
 }
 
 el.skipBtn.addEventListener('click', skipPhase);
-el.rematchBtn.addEventListener('click', resetToLobby);
+el.rematchBtn.addEventListener('click', () => {
+  netSend({ type: 'action', action: 'rematch' });
+});
 if (el.roundSummaryContinue) {
   el.roundSummaryContinue.addEventListener('click', () => {
     closeRoundSummaryAndAdvance();
   });
 }
 
-resetToLobby();
+render();
+connect();

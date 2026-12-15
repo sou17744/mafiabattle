@@ -122,6 +122,15 @@ body {
   margin: 0.5rem 0;
 }
 
+.view-switch[hidden] {
+  display: none;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .view-switch-label {
   font-size: 0.9rem;
   color: var(--muted);
@@ -460,6 +469,13 @@ button.selected {
   cursor: not-allowed;
   filter: grayscale(0.35);
   box-shadow: none;
+}
+
+button.seat-card.turn-locked:disabled {
+  opacity: 1;
+  filter: none;
+  color: inherit;
+  cursor: default;
 }
 
 .seat-card.pick-invalid .seat-meta {
