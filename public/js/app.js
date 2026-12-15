@@ -17,13 +17,25 @@ import {
 
 const TOKEN_KEY = 'mafia.seatToken';
 
+function newSeatToken() {
+  // randomUUID() exists only on https and localhost. This page is served over http.
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function loadToken() {
-  let token = localStorage.getItem(TOKEN_KEY);
-  if (!token) {
-    token = crypto.randomUUID();
-    localStorage.setItem(TOKEN_KEY, token);
+  const valid = /^[A-Za-z0-9_-]{8,80}$/;
+  try {
+    let token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !valid.test(token)) {
+      token = newSeatToken();
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+    return token;
+  } catch {
+    return newSeatToken();
   }
-  return token;
 }
 
 let socket = null;
@@ -1407,7 +1419,13 @@ function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   socket = new WebSocket(`${proto}://${location.host}/ws`);
   socket.addEventListener('open', () => {
-    netSend({ type: 'hello', token: loadToken() });
+    try {
+      netSend({ type: 'hello', token: loadToken() });
+    } catch {
+      if (el.lobbyStatus) {
+        el.lobbyStatus.textContent = 'Не удалось создать жетон места. Обновите страницу.';
+      }
+    }
   });
   socket.addEventListener('message', (ev) => {
     let msg;
